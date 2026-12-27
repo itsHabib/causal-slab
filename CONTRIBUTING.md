@@ -6,7 +6,7 @@ Thank you for contributing! The core SDKs (`ecs/`, `context_mmu/`, and `bindings
 
 | Directory | Purpose |
 |---|---|
-| `sdk/go/` | Go SDK, SQLite journal, Git adapter and agent handoff example |
+| `sdk/go/` | Go SDK, native and SQLite journals, Git adapter and agent handoff example |
 | `ecs/` | Python `ECS` SDK, provider adapters, optional `ECS Cloud` WSGI microservice (`service.py`), and C11 acceleration kernel (`_native_ecs.c`) |
 | `bindings/node/` | Zero-dependency ESM + TypeScript SDK (`ecs.mjs`, `ecs.d.ts`) and JSON-RPC `ContextMMU` client (`index.mjs`) |
 | `context_mmu/` | Pure-Python virtual memory arena, `EpistemicGraph`, `PrefixStableSlab`, `HandoverCapsule`, and structural AST/symbol selector |
@@ -21,6 +21,7 @@ Thank you for contributing! The core SDKs (`ecs/`, `context_mmu/`, and `bindings
 Use Go 1.22+, a C compiler with SQLite development headers, Python 3.10+ with SQLite and Node 24+. Keep all three runtimes on `PATH` so integration tests exercise every writer.
 
 ```sh
+(cd sdk/go && CGO_ENABLED=0 go test -count=1 ./...)
 (cd sdk/go && go test -race -count=1 ./...)
 python3 -B scripts/check_quickstarts.py
 python3 -B examples/multi_agent_wal_dogfood.py

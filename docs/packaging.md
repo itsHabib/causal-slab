@@ -5,10 +5,10 @@ If a second agent needs to reopen the first agent’s work, give both processes 
 | SDK | Requirements | Entry point |
 |---|---|---|
 | Python | Python 3.10+ with the standard SQLite module | `from causal_slab import ECS` |
-| Go | Go 1.22+ in `sdk/go`. Durability also needs cgo, a C compiler, SQLite headers and the SQLite library | `slab "github.com/itsHabib/causal-slab/sdk/go"` |
+| Go | Go 1.22+ in `sdk/go`. `CGO_ENABLED=0` uses the standard library. Sharing SQLite with other SDKs requires cgo, a C compiler and SQLite development files | `slab "github.com/itsHabib/causal-slab/sdk/go"` |
 | Node | Node 20+ for memory, 22.13+ with `node:sqlite` for persistence. Use Node 24+ to run the TypeScript snippet directly | `bindings/node/ecs.mjs` with TypeScript declarations |
 
-From the repository root, `python3 -B scripts/check_quickstarts.py` exercises all three column examples without an install. It needs the full toolchain above. For a Go consumer in a separate local module, point a `replace` directive for `github.com/itsHabib/causal-slab/sdk/go` at the checkout’s `sdk/go` directory. Go's package name is `ecs`. Use the alias `slab` in the examples. Without cgo use `NewSlab`. Durable open returns an error if its backend is unavailable.
+From the repository root, `python3 -B scripts/check_quickstarts.py` exercises all three column examples without an install. It needs the full toolchain above. For a Go consumer in a separate local module, point a `replace` directive for `github.com/itsHabib/causal-slab/sdk/go` at the checkout’s `sdk/go` directory. Go's package name is `ecs`. Use the alias `slab` in the examples. Use `slab.Open` for persistence in either build. [Which file can I reopen?](ecs.md#static-go-journals)
 
 ## Build a Python wheel offline
 

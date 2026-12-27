@@ -44,7 +44,7 @@ Call the bridge after a checkout, edit or test. There is no background watcher. 
 
 ## One local database, multiple processes
 
-Use `ECS.open(path, session_id="reply")`, Go `slab.OpenWithOptions(path, slab.StoreOptions{SessionID: "reply"})` or Node `ECS.open(path, {sessionId: "reply"})`. The default session is `root`. Close handles when finished. New sessions start at store revision 0. Each successful change commits one checksummed JSON snapshot in the `slab_journal` table. The store revision covers the whole session. Each fact or claim also has its own independent revision.
+Use `ECS.open(path, session_id="reply")`, Go `slab.OpenWithOptions(path, slab.StoreOptions{SessionID: "reply"})` or Node `ECS.open(path, {sessionId: "reply"})`. The default session is `root`. Close handles when finished. New sessions start at store revision 0. Each successful change commits one checksummed JSON snapshot. SQLite stores it in the `slab_journal` table. The store revision covers the whole session. Each fact or claim also has its own independent revision.
 
 | Step | Python | Go | Node |
 |---|---|---|---|
@@ -82,6 +82,22 @@ Here `code` is the original definition above. The reviewer needs a new test agai
 SQLite’s write-ahead log (WAL) with full synchronization protects commits. The journal compares the latest revision and checksum inside a write transaction. A new handle seeks to the newest row and validates its checksum without replaying earlier turns. A bad head is an error. Recovery cost scales with the current snapshot size. Each append writes the full state. SQLite checkpoints can recycle the `-wal` file while all committed rows remain. There is no automatic pruning.
 
 Keep this plaintext file on a trusted local filesystem with working SQLite locks. Keep the directory and its sidecars private. Use a SQLite-aware backup or close every writer before copying. A checksum detects accidental damage. Anyone with write access can replace data and recompute it. Signed handovers require a separate trusted key. [Example with a fresh verifier process](../sdk/go/examples/agent_handoff_cli/).
+
+### Static Go journals
+
+Set `CGO_ENABLED=0` and call `slab.Open("agent.db")` on a **new path**. Go uses a single private file. File extensions do not select the format. The same transaction, session, conflict and refresh APIs work in both builds.
+
+| File on disk | Go with cgo disabled | Go with cgo enabled | Python, Node, MCP |
+|---|---|---|---|
+| New path | Creates a Go journal | Creates SQLite WAL | Creates SQLite WAL |
+| Go journal | Reads and appends | Reads and appends in place | Unsupported |
+| SQLite database | Returns `ErrStoreUnavailable` | Reads and appends | Reads and appends |
+
+Keep separate paths for Go-only and shared work. Choose the first writer before starting other processes. Go reserves a new path exclusively. An existing, uninitialized empty file may still belong to another creator. If opening it fails, wait for that writer or use a fresh path. There is no automatic format conversion.
+
+The native writer takes an operating system lock, compares the session revision and checksum, appends one full snapshot with a SHA-256 digest and commit footer, then syncs the file before returning success. The next opener seeks backwards to validate the two latest revisions of the requested session. With interleaved sessions it may read intervening records. A partial final append triggers a forward scan. Readers ignore that suffix. The next successful writer replaces it under lock. A damaged complete head raises `ErrStoreCorrupt`.
+
+Use a trusted local disk with reliable file locks and sync. The Go journal uses `flock` on Linux, macOS and the supported BSDs, and `LockFileEx` on Windows. Other ports fail closed. Windows has no directory sync here. The journal contains plaintext, grows by one snapshot per commit and has no automatic pruning. Close all handles before moving or backing up the file. Recovery tests cover process exit, competing writers and interrupted appends. They do not simulate a drive losing power or detect removal of whole committed records from the end of a file.
 
 ## Share a session over MCP
 

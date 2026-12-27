@@ -2,20 +2,20 @@
 
 A green test stops being evidence for a release when someone edits the implementation it covered. The person picking up the change needs three things from the prior run. Which conclusions depend on those bytes? What already failed? Which check should run next?
 
-We deliberately introduced regressions into disposable copies of working applications. The tests, source edits, process boundaries, Git scans and SQLite writes were real. The roles followed scripted decisions so we could count attempts. No language model chose a fix. We did not measure engineer time or GPU latency.
+We deliberately introduced regressions into disposable copies of working applications. The tests, source edits, process boundaries, Git scans and journal writes were real. The roles followed scripted decisions so we could count attempts. No language model chose a fix. We did not measure engineer time or GPU latency.
 
 ## Reproduce two cases from this checkout
 
 ```sh
-(cd sdk/go && go run ./examples/agent_handoff_cli)
+(cd sdk/go && CGO_ENABLED=0 go run ./examples/agent_handoff_cli)
 python3 -B examples/multi_agent_wal_dogfood.py
 ```
 
-The [Go command](../sdk/go/examples/agent_handoff_cli/) needs Git, Go 1.22+, cgo and system SQLite headers. The [Python replay](../examples/multi_agent_wal_dogfood.py) needs Python 3.10+. Both use temporary directories. They refuse to patch a different source expression or count an unrelated test failure as evidence.
+The [Go command](../sdk/go/examples/agent_handoff_cli/) needs Git and Go 1.22+. The static and SQLite builds produced the same four turns. The [Python replay](../examples/multi_agent_wal_dogfood.py) needs Python 3.10+. Both use temporary directories. They refuse to patch a different source expression or count an unrelated test failure as evidence.
 
 ### Go · a changed hash in a caller’s slice
 
-1. The first process staged 11 files of the Go SDK in a new Git repository. The candidate used `slices.Clip` to keep the planner’s previous block hashes. It pinned a claim about that implementation, a claim about the test, and a third claim linking them.
+1. The first process staged 15 files of the Go SDK in a new Git repository. The candidate used `slices.Clip` to keep the planner’s previous block hashes. It pinned a claim about that implementation, a claim about the test, and a third claim linking them.
 2. `TestKVChainAndTail` modified a hash in the returned slice. Clipping capacity still shares the backing array. The planner reported zero reusable blocks on the next call. The bridge saved the failing assertion and ruled out `hyp:clip-capacity`.
 3. Restoring `slices.Clone` copied the slice. One scan advanced `kv.go` to revision 2. The implementation and coverage claims went stale. The independent claim that the test exists stayed valid. The process signed a handover capsule with HMAC-SHA256 and flushed it to disk. The capsule summarizes usable claims, stale IDs and rejected fixes. The journal holds the graph and prior prompt state needed to check it.
 4. A new process received a one-use key over stdin and reopened the database. It verified the signature, rebuilt the capsule and checked the working tree. It skipped the queued `Clip` candidate, ran seven package tests and rechecked both conclusions. Zero repeated attempts, zero stale claims left. The old failure still points to test revision 1.
@@ -88,11 +88,11 @@ Each cell counts the contiguous, matching prefix of complete 64-token blocks div
 
 | Check | Turn 1 | Turn 2 | Turn 3 | Turn 4 | Total | Tail tokens by turn |
 |---|---:|---:|---:|---:|---:|---|
-| SDK slice | 0/13 | 10/16 | 11/16 | 12/18 | 33/63 (52.38%) | 24, 63, 48, 28 |
+| SDK slice | 0/16 | 13/19 | 14/19 | 15/21 | 42/75 (56.00%) | 24, 63, 48, 28 |
 | Catalog | 0/9 | 6/11 | 7/11 | 8/13 | 21/44 (47.73%) | 59, 40, 15, 16 |
 | Short write | 0/7 | 5/7 | 6/11 | 7/14 | 18/39 (46.15%) | 28, 29, 7, 16 |
 
-Counting every allocation including the tails changes the denominators to 67, 48 and 43. These plans use `code-v1`, the local subword estimator, with Python 3.14 and Go 1.26. Different source bytes or test messages can change the counts. Reopening the journal restores a description of the previous prompt. A real inference server also has to retain the corresponding keys and values for reuse to occur.
+Counting every allocation including the tails changes the denominators to 79, 48 and 43. These plans use `code-v1`, the local subword estimator, with Python 3.14 and Go 1.26. Different source bytes or test messages can change the counts. Reopening the journal restores a description of the previous prompt. A real inference server also has to retain the corresponding keys and values for reuse to occur.
 
 ### The separate multi-GPU routing experiment
 
@@ -128,7 +128,7 @@ Which claims need another check after one fact changes? In this 17-node graph, c
 
 Each batch repeated the same lookup 200,000 times on an Apple M5. Apple Clang 21 (`-O3 -mcpu=native`) emitted ARM64 NEON instructions for population counts. Go 1.26.5 included four allocations per call (232 bytes). Both timers exclude graph construction, Python overhead, journal writes and network calls.
 
-The older **241 ns** C figure has no matching raw sample in the repository. It also appears as a [fallback in the report generator](../scripts/hydrate_ecs_swarm.py). The [saved 17-node run](../bench/results/distributed_cloud_swarm.json) records **71.3 ns** for the C kernel.
+The [v0.2 report](https://github.com/itsHabib/causal-slab/blob/110641fdf9e3a50b4cc14e4baaa1c0ee24c9e68b/README.md) listed **241 ns** for a multi-claim C sweep. That figure has no matching raw sample in the repository. It also appears as a [fallback in the report generator](../scripts/hydrate_ecs_swarm.py). The [saved 17-node run](../bench/results/distributed_cloud_swarm.json) records **71.3 ns** for the C kernel. Use the paired runs above to reproduce the current figures. The older sweep and the 17-node replay do not establish a speedup.
 
 Run these checks offline from the repository root with a C compiler, Python 3.10+ and Go 1.22+. The first command builds the shared library in `ecs/`. The second calls only the local timing function.
 

@@ -1,8 +1,14 @@
 # Causal Slab
 
-Yesterday a command correctly failed when it wrote only part of its output. Today an agent changes the success check to “wrote at least one byte.” The same test now reports that five bytes of a longer reply were accepted as a complete answer.
+**Durable working memory for coding agents.** Sync a changed file and Causal Slab flags the conclusions linked to it. It remembers failed fixes across restarts and appends corrections so a GPU can reuse the cached start of the prompt.
 
-Which conclusions should the next agent still trust? And how do you correct a long prompt without throwing away the GPU’s cached work on the unchanged beginning?
+| Inside the slab | Result |
+|---|---|
+| [Stale-cone sweep](docs/DOGFOODING.md#stale-cone-timings) · Apple M5 | **78.4 ns** C11 with ARM64 NEON for the affected claims and their recheck order. **152.7 ns** Go `uint64` bitsets for the same seven claims on a 17-node graph. The [v0.2 report](https://github.com/itsHabib/causal-slab/blob/110641fdf9e3a50b4cc14e4baaa1c0ee24c9e68b/README.md) listed **241 ns** per C sweep. |
+| [Multi-GPU prefix affinity](docs/DOGFOODING.md#the-separate-multi-gpu-routing-experiment) | **89.67%** cache hits versus **10.86%** round robin on 4,096 requests across eight simulated GPUs. |
+| [Zero-dependency SDKs](docs/packaging.md) | **Go · Python · TypeScript/Node**. Static Go persists with `CGO_ENABLED=0`. SQLite shares a journal across languages. |
+
+An agent changes a writer so it accepts **5 of 20 bytes** as a successful save. The next agent needs to know which checks to rerun and which fix already failed.
 
 ```text
 writer changed  → detects short writes → safe output    RECHECK BOTH
@@ -10,17 +16,16 @@ test unchanged  → covers short writes                  STILL VALID
 failed attempt  → accept any positive byte count       SKIP THIS TRY
 ```
 
-Causal Slab ties conclusions to file and test revisions in a local SQLite database. It appends corrections after stable prompt text and hands the failed test to the next process.
-
-**Try the three-worker replay** from this checkout with Python 3.10+. Watch the verifier skip the failed approach and compare bytes written with bytes requested. A model can reuse the work stored in its key/value (KV) cache up to the first changed block of prompt tokens. The replay counts matching blocks locally. It uses no GPU or model.
+**Run a handoff** from the checkout. Each demo starts a fresh process. It reads the journal and skips a fix the previous process ruled out.
 
 ```sh
+(cd sdk/go && CGO_ENABLED=0 go run ./examples/agent_handoff_cli)
 python3 -B examples/multi_agent_wal_dogfood.py
 ```
 
 ## One handoff in three languages
 
-Run all three columns in a temporary directory with `python3 -B scripts/check_quickstarts.py`, or run left to right with a fresh `writer.db` in this checkout. Each process opens the same file. The snippets use a file map so your source stays untouched. The stale cone is the set of all claims still awaiting recheck. Python also works on its own.
+Run `python3 -B scripts/check_quickstarts.py` to try all three columns in a temporary directory. They share a fresh SQLite file. When TypeScript changes the rule, the two claims Python derived from it need another check. Those claims form the **stale cone**. You supply the dependency links and decide which idea a failed test rules out. The SDK tracks file revisions and follows the links on each sync.
 
 <table>
 <thead><tr><th>Go · observe the rule</th><th>Python · derive two claims</th><th>TypeScript · change the rule</th></tr></thead>
@@ -64,7 +69,9 @@ try {
 </tr></tbody>
 </table>
 
-Save the columns as `observe.go`, `derive.py` and `edit.mts` in the repository root. Use Go 1.22+ with cgo and SQLite development headers, Python 3.10+ and Node 24+.
+**Go only** · Use `CGO_ENABLED=0` with Go 1.22+ and a new file path. `slab.Open` uses the [pure Go journal](docs/ecs.md#static-go-journals) with no C compiler or SQLite headers. If Python or Node will join later, start with SQLite.
+
+**All three** · Use Go with cgo and SQLite development headers, Python 3.10+ and Node 24+. Save the columns as `observe.go`, `derive.py` and `edit.mts` in the repository root and start with a new `writer.db`.
 
 ```sh
 (cd sdk/go && go run ../../observe.go)
@@ -108,15 +115,15 @@ Ask the agent to call `slab_pack` with `{"files":{"rule":"exact"}}`. It records 
 
 | Controlled regression | What the next process did | Reusable full blocks |
 |---|---|---:|
-| Go SDK returned an aliased slice | Skipped the failed capacity-only fix and tested a copy | 33 / 63 |
+| Go SDK returned an aliased slice | Skipped the failed capacity-only fix and tested a copy | 42 / 75 |
 | Go course catalog missed mixed-case names | Skipped trimming alone and retested case normalization | 21 / 44 |
 | Python selector accepted a short write | Skipped the positive-count check and tested exact length | 18 / 39 |
 
-These are local plans over four turns, including the cold start. [Run the examples and see the limits](docs/DOGFOODING.md). A short `HANDOFF.md` is enough for one independent task. Use a slab when edits invalidate several conclusions or workers keep repeating failed fixes.
+Each fraction counts reusable 64-token blocks at the start of the prompt out of all full blocks across four turns, including the cold start. [Run the examples and see the limits](docs/DOGFOODING.md). A short `HANDOFF.md` is enough for one independent task. Use a slab when edits invalidate several conclusions or workers keep repeating failed fixes.
 
 ### Multi-GPU routing · simulation
 
-On 4,096 requests across eight simulated workers, routing to a worker with matching prefix blocks reused **84,480 / 94,208** pages (89.67%). Round robin reused **10,230 / 94,208** (10.86%). Both peaked at four requests per worker. Measure on your serving stack before predicting latency or cost. [Earlier provider and T4 measurements](docs/legacy-benchmarks.md) used a different workload.
+On 4,096 requests across eight simulated workers, routing to a worker with matching prefix blocks reused **84,480 / 94,208** pages (89.67%). Round robin reused **10,230 / 94,208** (10.86%). Both peaked at four requests per worker. [Workload and method](docs/DOGFOODING.md#the-separate-multi-gpu-routing-experiment). [Earlier provider and T4 measurements](docs/legacy-benchmarks.md) used a different workload.
 
 ```sh
 python3 -B bench/distributed_multigpu_cluster_bench.py --check
@@ -124,7 +131,7 @@ python3 -B bench/distributed_multigpu_cluster_bench.py --check
 
 ## Optional code selection
 
-`select` finds a symbol or error in a local syntax tree and fits its prerequisites into the same budget. The Rust packer runs when the native extension is available. The Python fallback uses the same checks. The JSON receipt tells you which ran.
+`select` finds a symbol or error in a local syntax tree and packs its prerequisites into a token budget you set. The Rust packer runs when the native extension is available. The Python fallback uses the same checks. The JSON receipt tells you which ran.
 
 ```sh
 python3 -m causal_slab select examples/dispatch/pkg ERR_EMPTY_BATCH --budget 512 --json
