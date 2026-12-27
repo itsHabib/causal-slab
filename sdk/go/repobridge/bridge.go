@@ -26,10 +26,14 @@ const (
 // The values are source bytes that will be hashed independently of the file.
 type Symbols map[string]map[string][]byte
 
-// Options controls the scope of a file map.
+// Options controls file and symbol discovery.
 type Options struct {
 	Snapshot bool // Missing paths count as deletions in a complete snapshot.
 	Symbols  Symbols
+	// AutoSymbols hashes individual .go declarations (Func or Type.Method)
+	// from func through the end of the declaration, up to 1 MiB per file.
+	// An explicit Symbols entry, even an empty one, overrides discovery.
+	AutoSymbols bool
 }
 
 // Report contains the exact new revisions, sorted by ID, and all current
@@ -37,6 +41,9 @@ type Options struct {
 type Report struct {
 	Changed   []ecs.Revision `json:"changed"`
 	StaleCone []string       `json:"stale_cone"`
+	// Unparsed lists sorted paths where discovery failed due to size,
+	// syntax or ambiguous names. File hashes remain, old symbols retire.
+	Unparsed []string `json:"unparsed,omitempty"`
 }
 
 func update(s *ecs.Slab, fn func(*ecs.Slab, *Report) error) (Report, error) {
@@ -90,7 +97,7 @@ func SyncFiles(s *ecs.Slab, files map[string][]byte, opts Options) (Report, erro
 	if err != nil {
 		return Report{}, err
 	}
-	digests := make(map[string]string, len(files))
+	observed := make(map[string]fileObservation, len(files))
 	for path, data := range files {
 		ok, err := filter(path)
 		if err != nil {
@@ -100,23 +107,35 @@ func SyncFiles(s *ecs.Slab, files map[string][]byte, opts Options) (Report, erro
 			continue
 		}
 		if data == nil {
-			digests[path] = deleted
+			observed[path] = fileObservation{digest: deleted}
 		} else {
-			digests[path] = digest(data)
+			observed[path] = observeFile(data, opts.autoGo(path))
 		}
 	}
-	return apply(s, digests, opts)
+	return apply(s, observed, opts)
 }
 
 // Reconcile against graph facts so that a fresh process can resume a scan.
-func apply(s *ecs.Slab, files map[string]string, opts Options) (Report, error) {
+func apply(s *ecs.Slab, files map[string]fileObservation, opts Options) (Report, error) {
 	updates := make(map[string]string, len(files))
 	refresh := map[string]bool{}
-	for path, value := range files {
-		updates[fileID+quote(path)] = value
+	var unparsed []string
+	for path, file := range files {
+		key := quote(path)
+		updates[fileID+key] = file.digest
+		if file.unparsed {
+			unparsed = append(unparsed, path)
+		}
+		if file.symbols != nil || file.unparsed {
+			refresh[key] = true
+		}
+		for name, hash := range file.symbols {
+			updates[symbolID+key+"#"+quote(name)] = hash
+		}
 	}
+	slices.Sort(unparsed)
 	for path, members := range opts.Symbols {
-		if files[path] == "" || files[path] == deleted {
+		if file, ok := files[path]; !ok || file.digest == deleted {
 			return Report{}, errors.New("repobridge: symbols require a live file in the same scan")
 		}
 		key := quote(path)
@@ -129,6 +148,7 @@ func apply(s *ecs.Slab, files map[string]string, opts Options) (Report, error) {
 		}
 	}
 	return update(s, func(tx *ecs.Slab, result *Report) error {
+		result.Unparsed = unparsed
 		facts, _, _ := tx.Snapshot()
 		previous := make(map[string]string, len(facts))
 		for _, f := range facts {
@@ -142,7 +162,7 @@ func apply(s *ecs.Slab, files map[string]string, opts Options) (Report, error) {
 				}
 			}
 		}
-		// Retire missing symbols only for changed files or an explicit inventory.
+		// Retire missing symbols for changed files or a fresh inventory.
 		for _, f := range facts {
 			if rest, ok := strings.CutPrefix(f.ID, symbolID); ok {
 				path, _, _ := strings.Cut(rest, "#")

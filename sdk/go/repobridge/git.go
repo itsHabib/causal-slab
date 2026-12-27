@@ -72,6 +72,12 @@ func fileFilter(root, store string) (func(string) (bool, error), error) {
 // SyncRepo scans a Git repository root once. It observes tracked working
 // bytes, including unstaged edits. Pass nil for symbols to track files alone.
 func SyncRepo(s *ecs.Slab, root string, symbols Symbols) (Report, error) {
+	return SyncRepoWithOptions(s, root, Options{Symbols: symbols})
+}
+
+// SyncRepoWithOptions scans tracked working files with optional Go symbol
+// discovery. A Git scan is always a complete snapshot, regardless of opts.Snapshot.
+func SyncRepoWithOptions(s *ecs.Slab, root string, opts Options) (Report, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
 		return Report{}, err
@@ -100,7 +106,7 @@ func SyncRepo(s *ecs.Slab, root string, symbols Symbols) (Report, error) {
 	if err != nil {
 		return Report{}, fmt.Errorf("repobridge: git ls-files: %w", err)
 	}
-	files := map[string]string{}
+	files := map[string]fileObservation{}
 	for _, item := range bytes.Split(index, []byte{0}) {
 		meta, path, ok := strings.Cut(string(item), "\t")
 		if !ok || !(strings.HasPrefix(meta, "100644 ") || strings.HasPrefix(meta, "100755 ")) {
@@ -110,26 +116,27 @@ func SyncRepo(s *ecs.Slab, root string, symbols Symbols) (Report, error) {
 		if err != nil {
 			return Report{}, err
 		}
-		if !include || files[path] != "" {
+		if !include || files[path].digest != "" {
 			continue
 		}
-		value, err := workingDigest(root, path)
+		value, err := workingDigest(root, path, opts.autoGo(path))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return Report{}, err
 		}
-		if value != "" {
+		if value.digest != "" {
 			files[path] = value
 		}
 	}
-	return apply(s, files, Options{Snapshot: true, Symbols: symbols})
+	opts.Snapshot = true
+	return apply(s, files, opts)
 }
 
 // Read only ordinary files with no link in any relative component. Check
 // the opened file's identity before reading even one byte.
-func workingDigest(root, path string) (string, error) {
+func workingDigest(root, path string, auto bool) (fileObservation, error) {
 	target := root
 	parts := strings.Split(path, "/")
 	var info os.FileInfo
@@ -138,30 +145,42 @@ func workingDigest(root, path string) (string, error) {
 		target = filepath.Join(target, part)
 		info, err = os.Lstat(target)
 		if err != nil {
-			return "", err
+			return fileObservation{}, err
 		}
 		if info.Mode()&os.ModeSymlink != 0 || i < len(parts)-1 && !info.IsDir() {
-			return "", nil
+			return fileObservation{}, nil
 		}
 	}
 	if !info.Mode().IsRegular() {
-		return "", nil
+		return fileObservation{}, nil
 	}
 	f, err := openTracked(root, filepath.FromSlash(path))
 	if err != nil {
-		return "", err
+		return fileObservation{}, err
 	}
 	defer f.Close()
 	actual, err := f.Stat()
 	if err != nil {
-		return "", err
+		return fileObservation{}, err
 	}
 	if !os.SameFile(info, actual) {
-		return "", errors.New("repobridge: tracked file changed while opening")
+		return fileObservation{}, errors.New("repobridge: tracked file changed while opening")
 	}
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
+	if auto && actual.Size() <= maxGoBytes {
+		// Bound the read even if the file grows after Stat. Hash any
+		// oversized prefix and stream the remainder from the same handle.
+		data, err := io.ReadAll(io.LimitReader(f, maxGoBytes+1))
+		if err != nil {
+			return fileObservation{}, err
+		}
+		if len(data) <= maxGoBytes {
+			return observeFile(data, true), nil
+		}
+		h.Write(data)
 	}
-	return fmt.Sprintf("sha256:%x", h.Sum(nil)), nil
+	if _, err := io.Copy(h, f); err != nil {
+		return fileObservation{}, err
+	}
+	return fileObservation{digest: fmt.Sprintf("sha256:%x", h.Sum(nil)), unparsed: auto}, nil
 }
