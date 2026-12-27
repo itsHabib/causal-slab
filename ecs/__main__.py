@@ -1,4 +1,4 @@
-"""``python3 -m ecs {demo,bench-local,bench-native,inspect,handover-demo,swarm-replay,service,doctor,mcp}``."""
+"""``python3 -m ecs {demo,bench-local,bench-native,inspect,handover-demo,swarm-replay,service,doctor,mcp,select}``."""
 
 from __future__ import annotations
 
@@ -765,9 +765,57 @@ def service(args: argparse.Namespace) -> int:
     return 0
 
 
+def select(args: argparse.Namespace) -> int:
+    """Pack source using the same closed index and budget checks as the library."""
+    from context_mmu.__main__ import table, write_output
+    from context_mmu.auto_mipmap import compile_repository
+    from context_mmu.query import Queries
+    from .tokenizer import ByteTokenizer, CodeTokenizer, TiktokenBPE
+
+    try:
+        if args.encoding in ("byte", "code-v1"):
+            if args.ranks_path:
+                raise ValueError("--ranks-path requires a model encoding")
+            codec = ByteTokenizer() if args.encoding == "byte" else CodeTokenizer()
+        else:
+            if not args.ranks_path:
+                raise ValueError(f"{args.encoding} requires --ranks-path")
+            codec = TiktokenBPE(args.encoding, args.ranks_path)
+        index = compile_repository(args.root, paths=args.path, tokenizer=codec)
+        queries = Queries(index, codec, args.encoding)
+        receipt, text = queries.select(args.query, args.budget)
+        receipt["backend"] = queries.engine.backend
+        if args.json:
+            write_output(json.dumps(receipt, allow_nan=False) + "\n")
+        if receipt["status"] == "no_match":
+            raise ValueError("No matching symbol or error. Check the query and paths.")
+        if receipt["status"] == "over_budget":
+            raise ValueError("No match fits with its prerequisites. Increase --budget.")
+        if not args.json:
+            write_output(text if args.prompt else table(receipt, args))
+    except (OSError, ValueError, SyntaxError, ImportError, RuntimeError) as exc:
+        print(f"select failed: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python3 -m ecs", description="ECS — Epistemic Causal Slab")
+    parser = argparse.ArgumentParser(prog="python3 -m ecs", description="Causal Slab")
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    from context_mmu.__main__ import budget_value
+
+    sel = sub.add_parser("select", help="Fit matching code and its prerequisites into a token budget")
+    sel.add_argument("root", type=Path, help="Local source directory")
+    sel.add_argument("query", help="Symbol name, error or event text")
+    sel.add_argument("--path", action="append", default=[], help="Restrict to this relative path (repeatable)")
+    sel.add_argument("--budget", type=budget_value, default=512, help="Maximum tokens including frames")
+    sel.add_argument("--encoding", choices=("code-v1", "byte", "cl100k_base", "o200k_base"), default="code-v1")
+    sel.add_argument("--ranks-path", type=Path, help="Local pinned .tiktoken file for model encodings")
+    output = sel.add_mutually_exclusive_group()
+    output.add_argument("--json", action="store_true", help="Return a receipt without source")
+    output.add_argument("--prompt", action="store_true", help="Print the selected source only")
+    sel.set_defaults(fn=select)
 
     dm = sub.add_parser("demo", help="Run 28-claim causal mutation, KV reuse & HandoverCapsule tour")
     dm.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
