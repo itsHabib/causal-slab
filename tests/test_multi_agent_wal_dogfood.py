@@ -7,6 +7,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
+from causal_slab import CodeTokenizer, KVBlockTablePlanner
 from examples import multi_agent_wal_dogfood as demo
 
 
@@ -14,7 +15,7 @@ class WalDogfood(unittest.TestCase):
     def test_replay_real_selector_edit_and_repair(self):
         cli = demo.ROOT / demo.CLI
         original = cli.read_bytes()
-        run = subprocess.run([sys.executable, "-B", demo.__file__], cwd=demo.ROOT,
+        run = subprocess.run([sys.executable, "-B", demo.__file__, "--explain"], cwd=demo.ROOT,
                              capture_output=True, text=True, timeout=90)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(cli.read_bytes(), original)
@@ -43,6 +44,21 @@ class WalDogfood(unittest.TestCase):
         self.assertEqual(counts["eliminated"], counts["manual"] - counts["bridge"])
         self.assertGreater(counts["eliminated"], 0)
         kv = report["bridge_kv_plan"]
+        proof = kv["verifier_input"]
+        self.assertEqual(proof["valid_claims"], ["coverage"])
+        self.assertEqual(proof["stale_invalidated_ids"], report["stale_before_retest"])
+        self.assertEqual(proof["ruled_out"][0]["id"], report["skipped"][0])
+        self.assertEqual(proof["ruled_out"][0]["evidence_refs"], [["test:" + demo.CHECK, 2]])
+        self.assertEqual(proof["ruled_out"][0]["falsifying_trace"], report["failure_trace"])
+        planner = KVBlockTablePlanner(block_size=kv["block_size"])
+        for i, column in enumerate(["before_edit", "after_edit"]):
+            turn = kv[column]
+            hashes, tail = planner.hash_blocks(CodeTokenizer().encode(turn["prompt"]))
+            self.assertEqual(turn["full_blocks"], list(hashes))
+            self.assertEqual(tail, kv["calls"][i]["tail_tokens"])
+        self.assertIn("CLAIM detect-short@r1", kv["before_edit"]["prompt"])
+        self.assertNotIn("CLAIM detect-short@r1", kv["after_edit"]["prompt"])
+        self.assertIn("SUPERSEDES repo:file:" + demo.CLI + "@r1 -> r2", kv["after_edit"]["prompt"])
         rows = kv["calls"]
         self.assertEqual([r["role"] for r in rows], ["Lead Architect", "Builder", "Builder", "Verifier"])
         self.assertEqual(rows[0]["reusable"], 0)

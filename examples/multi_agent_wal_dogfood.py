@@ -12,6 +12,7 @@ the files/tests bridge against the same task. Count physical lines in each
 adapter (including its definition), excluding blanks and comment-only lines.
 Both measurements omit common setup, test execution and MCP transport.
 """
+import argparse
 from contextlib import contextmanager
 from hashlib import sha256
 import inspect
@@ -137,7 +138,7 @@ def kv_report(turns):
     return {"block_size": size, "calls": rows, **totals}
 
 
-def replay(work, db, adapter):
+def replay(work, db, adapter, *, explain=False):
     source = work / CLI
     original = (ROOT / CLI).read_text(encoding="utf-8")
     if original.count(ORIGINAL) != 1:
@@ -218,10 +219,26 @@ def replay(work, db, adapter):
         "still_valid": edited["valid_claim_ids"], "valid_after_repair": final["valid_claim_ids"],
         "retries_prevented": len(skipped), "skipped": skipped, "tried": tried,
     }
-    return decisions, kv_report(turns)
+    plans = kv_report(turns)
+    if explain:
+        # Expose only this controlled replay. An application prompt can contain private evidence.
+        plans["before_edit"], plans["after_edit"] = [
+            {"prompt": turn["prompt"], "full_blocks": turn["kv"]["block_hashes"]}
+            for _, turn in turns[:2]
+        ]
+        plans["verifier_input"] = {
+            "valid_claims": [item["id"] for item in handoff["valid_claims"]],
+            "ruled_out": handoff["ruled_out"],
+            "stale_invalidated_ids": handoff["stale_invalidated_ids"],
+        }
+    return decisions, plans
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--explain", action="store_true",
+                        help="Include the first two packed prompts, their block hashes and verifier evidence")
+    args = parser.parse_args()
     with TemporaryDirectory() as tmp:
         work = Path(tmp)
         db = work / "handoffs.db"
@@ -234,7 +251,7 @@ def main():
         for path in ("tests/__init__.py", TEST):
             shutil.copyfile(ROOT / path, work / path)
         baseline, _ = replay(work, db, manual)
-        report, plans = replay(work, db, bridge)
+        report, plans = replay(work, db, bridge, explain=args.explain)
         if report != baseline:
             raise RuntimeError("The adapters produced different outcomes")
     old, new = lines(manual), lines(bridge)
