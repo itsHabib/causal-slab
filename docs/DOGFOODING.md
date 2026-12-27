@@ -117,4 +117,32 @@ A separate check copied the graph to other workers and asked for claims before a
 
 For a single decision, a log link and a next step, write the note. It is smaller, reviewable in Git and easy to skim. Use a slab when one edit can invalidate a chain of decisions, several workers need to resume independently, or a failed approach keeps coming back. You still have to explain the dependency and choose the right test. A missing edge stays missing.
 
+## Stale-cone timings
+
+Which claims need another check after one fact changes? In this 17-node graph, changing fact 13 reaches seven of the 13 claims. Both implementations returned the same bit mask, `0x103f` (claims 0–5 and 12). The [C11 kernel](../ecs/_native_ecs.c) also orders them into two verification waves, first 0, 3 and 12, then 1, 2, 4 and 5.
+
+| Timed operation | Five batch means in ns per sweep | Median |
+|---|---|---:|
+| [C11](../bench/distributed_cloud_swarm.py) mask, topological order and waves | 72.6, 83.0, 80.5, 72.9, 78.4 | **78.4 ns** |
+| [Go](../sdk/go/stale_benchmark_test.go) `PackedDAG.Descendants` returning a `[]uint64` mask | 150.5, 163.3, 152.7, 154.1, 148.2 | **152.7 ns** |
+
+Each batch repeated the same lookup 200,000 times on an Apple M5. Apple Clang 21 (`-O3 -mcpu=native`) emitted ARM64 NEON instructions for population counts. Go 1.26.5 included four allocations per call (232 bytes). Both timers exclude graph construction, Python overhead, journal writes and network calls.
+
+The older **241 ns** C figure has no matching raw sample in the repository. It also appears as a [fallback in the report generator](../scripts/hydrate_ecs_swarm.py). The [saved 17-node run](../bench/results/distributed_cloud_swarm.json) records **71.3 ns** for the C kernel.
+
+Run these checks offline from the repository root with a C compiler, Python 3.10+ and Go 1.22+. The first command builds the shared library in `ecs/`. The second calls only the local timing function.
+
+```sh
+python3 -B -c 'from ecs.native import compile_native_library; compile_native_library()'
+python3 -B - <<'PYTHON'
+from statistics import median
+from bench.distributed_cloud_swarm import measure_pure_c_17node_swarm_ns
+samples = [measure_pure_c_17node_swarm_ns(200_000) for _ in range(5)]
+if None in samples:
+    raise SystemExit("C kernel unavailable or timing failed")
+print(samples, "median ns", median(samples))
+PYTHON
+(cd sdk/go && CGO_ENABLED=0 go test -run '^$' -bench '^BenchmarkStaleCone17$' -benchtime=200000x -count=5 -cpu=1)
+```
+
 [Storage, conflict handling and SDK examples](ecs.md) · [Back to the quickstart](../README.md)
