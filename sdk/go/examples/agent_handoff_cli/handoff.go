@@ -163,7 +163,15 @@ func (t trial) scout(root, src string, key []byte) (turns []turn, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(root, handoffName), data, 0600); err != nil {
+	// The receiving process is launched only after a successful sync and close.
+	file, err := os.OpenFile(filepath.Join(root, handoffName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := file.Write(data); err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	if err := errors.Join(file.Sync(), file.Close()); err != nil {
 		return nil, err
 	}
 	third.Note += " signed=" + handoffName
@@ -180,20 +188,25 @@ func (t trial) verify(s *ecs.Slab, repo string, key, data []byte) (ecs.HandoverC
 	if !c.Verify(key, t.mode) {
 		return c, errors.New("invalid handoff signature")
 	}
-	report, err := repobridge.SyncRepo(s, repo, nil)
-	if err != nil {
-		return c, err
-	}
-	current, err := s.Handover("agent-2", capsuleBudget)
-	if err != nil {
-		return c, err
-	}
-	facts, claims, _ := s.Snapshot()
-	if len(report.Changed) != 0 || current.CapsuleHash != c.CapsuleHash ||
-		len(c.LiveFacts) != len(facts) || len(c.ValidClaims)+len(c.StaleInvalidatedIDs) != len(claims) {
-		return c, errors.New("handoff differs from current graph or checkout")
-	}
-	return c, nil
+	// Probe on a private copy so a rejected checkout cannot advance the
+	// shared journal. Even an unchanged probe checks the revision at exit.
+	err := s.Update(func(tx *ecs.Slab) error {
+		report, err := repobridge.SyncRepo(tx, repo, nil)
+		if err != nil {
+			return err
+		}
+		current, err := tx.Handover("agent-2", capsuleBudget)
+		if err != nil {
+			return err
+		}
+		facts, claims, _ := tx.Snapshot()
+		if len(report.Changed) != 0 || current.CapsuleHash != c.CapsuleHash ||
+			len(c.LiveFacts) != len(facts) || len(c.ValidClaims)+len(c.StaleInvalidatedIDs) != len(claims) {
+			return errors.New("handoff differs from current graph or checkout")
+		}
+		return nil
+	})
+	return c, err
 }
 
 // A fresh agent would try the cheaper candidate first. Count dispatches at

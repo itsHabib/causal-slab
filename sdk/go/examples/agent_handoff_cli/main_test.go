@@ -109,9 +109,16 @@ func TestHandoffRejectsWrongKeyOrChangedEvidence(t *testing.T) {
 		t.Fatal("accepted old graph")
 	}
 	data = sign()
+	before, ok := s.CurrentRevision("repo:file:" + sdk.core)
+	if !ok {
+		t.Fatal("missing observed core file")
+	}
 	must(t, os.WriteFile(filepath.Join(repo, sdk.core), original, 0600))
 	if _, err := sdk.verify(s, repo, key, data); err == nil {
 		t.Fatal("accepted unobserved worktree edit")
+	}
+	if after, ok := s.CurrentRevision(before.ID); !ok || before != after {
+		t.Fatal("rejected handoff mutated the agent's graph")
 	}
 }
 
