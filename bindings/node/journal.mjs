@@ -53,6 +53,27 @@ function head(db, session) {
   return row;
 }
 
+function portable(doc) {
+  // The signed wire format uses these separators for pins and trace text.
+  const id = key => typeof key === 'string' && key.trim() && !/@r|[,\[\]|\r\n]/u.test(key);
+  for (const group of [doc.facts, doc.invariants, doc.claims, doc.hypotheses]) {
+    for (const node of group) check(id(node.id), 'Reserved delimiter in durable node ID');
+  }
+  for (const c of doc.claims) {
+    check(!/[\r\n]/u.test(c.claim), 'Durable claims must be single lines');
+    check(Number.isFinite(c.confidence ?? 1) && (c.confidence ?? 1) >= 0 && (c.confidence ?? 1) <= 1,
+      'Confidence must be within [0,1]');
+  }
+  for (const h of doc.hypotheses) {
+    check(typeof h.description === 'string' && !/[\r\n]| \| trace=/u.test(h.description),
+      'Use a single-line hypothesis description and a separate trace');
+    if (h.status === 'FALSIFIED') {
+      check(typeof h.falsifying_trace === 'string' && h.falsifying_trace.trim(), 'Missing falsifying trace');
+    }
+  }
+  return doc;
+}
+
 function snapshot(mem, previous, revision) {
   const { graph: g, slab: s, planner } = mem;
   // A writer may not understand another SDK's LODs. Preserve them on
@@ -166,7 +187,7 @@ function materialize(Type, row, opts) {
   if (!positive(mem.budgetTokens) || typeof mem.planner.cacheSalt !== 'string') throw new TypeError('Invalid store options');
   let previous = new Map();
   if (doc) {
-    try { previous = hydrate(mem, doc); }
+    try { previous = hydrate(mem, portable(doc)); }
     catch (cause) { throw new InvalidSnapshot('Invalid journal state: ' + cause.message, { cause }); }
   }
   return { mem, previous };
@@ -204,7 +225,10 @@ export function refresh(mem) {
 
 function append(tx, st, changed) {
   const rev = st.revision + 1;
-  const raw = changed && JSON.stringify(snapshot(tx, st.previous, rev));
+  const raw = changed && JSON.stringify(portable(snapshot(tx, st.previous, rev)), (_, value) => {
+    check(typeof value !== 'string' || value.isWellFormed(), 'Invalid Unicode in durable state');
+    return value;
+  });
   const sum = changed && digest(raw);
   const db = st.db;
   if (changed) db.exec('BEGIN IMMEDIATE');

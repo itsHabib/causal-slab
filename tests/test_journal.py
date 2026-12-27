@@ -377,3 +377,21 @@ os._exit(27)
         self.assertTrue(failed["isError"])
         self.assertEqual(done["structuredContent"]["fact_revisions"], {fid: 2})
         self.assertEqual(done["structuredContent"]["store_revision"], 3)
+
+    def test_portable_pin_and_text_validation(self):
+        with ECS.open(self.path) as mem:
+            mem.observe_fact("f", "body")
+            for rev in [True, 1.5, "1"]:
+                with self.assertRaises(ValueError):
+                    mem.derive_claim("bad", "text", depends_on=[("f", rev)])
+            with self.assertRaises(ValueError):
+                mem.derive_claim("bad", "text", depends_on=["f", ("f", 2)])
+            with self.assertRaises(InvalidSnapshot):
+                mem.derive_claim("bad", "two\nlines", depends_on=["f"])
+            with self.assertRaises(InvalidSnapshot):
+                mem.propose_hypothesis("bad", "test | trace=ambiguous")
+            with self.assertRaises(InvalidSnapshot):
+                mem.observe_fact("ambiguous@r1", "text")
+            self.assertEqual(mem.store_revision, 1)
+            mem.derive_claim("ok", "one", depends_on=["f", ("f", 1)])
+        self.assertEqual(ECS.open(self.path).graph.get_claim("ok").requires, (("f", 1),))

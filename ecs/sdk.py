@@ -289,17 +289,24 @@ class ECS:
             return FactObservationResult(fact, True, receipt, verification)
 
     def _resolve(self, refs: Sequence[str | tuple[str, int]]) -> tuple[tuple[str, int], ...]:
-        out: list[tuple[str, int]] = []
+        pins: dict[str, int] = {}
+        if isinstance(refs, (str, bytes)):
+            raise ValueError("Expected a list of dependencies")
         for ref in refs:
             if isinstance(ref, str):
-                rev = self.graph.current_revision(ref)
+                dep = ref
+                rev = self.graph.current_revision(dep)
                 if rev is None:
-                    raise ValueError(f"unknown dependency {ref!r}")
-                out.append((ref, rev))
-            else:
+                    raise ValueError(f"unknown dependency {dep!r}")
+            elif isinstance(ref, (list, tuple)) and len(ref) == 2:
                 dep, rev = ref
-                out.append((str(dep), int(rev)))
-        return tuple(out)
+                if not isinstance(dep, str) or type(rev) is not int or rev < 1:
+                    raise ValueError("Expected a node ID and positive integer revision")
+            else:
+                raise ValueError("Expected a node ID or an (ID, revision) pair")
+            if pins.setdefault(dep, rev) != rev:
+                raise ValueError("Conflicting revisions for the same dependency")
+        return tuple(pins.items())
 
     def derive_claim(
         self,

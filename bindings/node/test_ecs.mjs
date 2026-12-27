@@ -533,3 +533,14 @@ test('reserved fact aliases cannot produce an unreadable journal', { skip: !hasS
   assert.equal(n.storeRevision, 2);
   n.close();
 });
+
+test('reject ambiguous durable records before publishing the revision', { skip: !hasSQLite }, t => {
+  const m = ECS.open(tempDB(t));
+  m.observeFact('f', 'body');
+  assert.throws(() => m.deriveClaim('bad', 'two\nlines', { dependsOn: ['f'] }), /single lines/);
+  assert.throws(() => m.proposeHypothesis('bad', 'test | trace=ambiguous'), /single-line/);
+  assert.throws(() => m.observeFact('f@r1', 'body'), /delimiter/);
+  assert.throws(() => m.observeFact('g', '\ud800'), /Unicode/);
+  assert.equal(m.storeRevision, 1);
+  m.close();
+});

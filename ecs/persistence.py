@@ -155,9 +155,24 @@ def _codec_id(tokenizer) -> str:
     return name
 
 
+def _check_portable_graph(data: dict) -> None:
+    """Delimiters in signed handoffs must not make a journal unreadable in Go."""
+    for kind in ("facts", "invariants", "claims", "hypotheses"):
+        for node in data[kind]:
+            key = node["id"]
+            if "@r" in key or any(c in key for c in ",[]|\r\n"):
+                raise InvalidSnapshot("Reserved delimiter in durable node ID")
+    if any("\n" in c["claim"] or "\r" in c["claim"] for c in data["claims"]):
+        raise InvalidSnapshot("Durable claims must be single lines")
+    for h in data["hypotheses"]:
+        if any(c in h["description"] for c in ("\n", "\r", " | trace=")):
+            raise InvalidSnapshot("Use a single-line hypothesis description and a separate trace")
+
+
 def _snapshot(mem: ECS, revision: int) -> dict:
     g, s, planner = mem.graph, mem.slab, mem.compute.planner
     nodes = g.snapshot_dict()
+    _check_portable_graph(nodes)
     # SDK-specific annotations follow their own revision. Packing alone
     # must not discard a different runtime's summary or confidence.
     for group in ("facts", "claims"):
@@ -312,6 +327,7 @@ def open_slab(cls, path, *, session_id="root", budget_tokens=None, page_size=Non
     mem._store = store
     if data:
         try:
+            _check_portable_graph(data)
             _restore_graph(mem, data)
             _restore_runtime(mem, data["runtime"])
         except (KeyError, ValueError, TypeError, IndexError, AttributeError) as exc:
