@@ -1,5 +1,6 @@
 """Recheck measured inputs, grades and accounting without running Ollama."""
 import asyncio
+import errno
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -55,7 +56,7 @@ class BenchmarkTests(unittest.TestCase):
                 with self.assertRaises(FileExistsError):
                     bench.run_to_file(output)
             self.assertEqual(output.read_text(), "another writer")
-            progress, = Path(temp).glob("*.jsonl")
+            progress, = Path(temp).glob("run.json.*.jsonl")
             lines = [json.loads(line) for line in progress.read_text().splitlines()]
             self.assertEqual(lines[1:], report["rows"])
 
@@ -66,7 +67,19 @@ class BenchmarkTests(unittest.TestCase):
             with patch("sys.stderr"):
                 self.assertEqual(bench.run_to_file(destination), report)
             self.assertEqual(json.loads(destination.read_text()), report)
-            self.assertEqual(list(Path(temp).iterdir()), [destination])
+            self.assertEqual([p for p in Path(temp).iterdir() if not p.name.startswith("._")], [destination])
+
+    def test_no_hard_links_still_refuses_a_racing_writer(self):
+        with TemporaryDirectory() as temp, patch.object(bench, "benchmark", return_value={"rows": []}):
+            target = Path(temp) / "complete.json"
+            with patch.object(bench.os, "link", side_effect=OSError(errno.ENOTSUP, "no links")), patch("sys.stderr"):
+                bench.run_to_file(target)
+                self.assertEqual(json.loads(target.read_text()), {"rows": []})
+                target.write_text("another writer")
+                with self.assertRaises(FileExistsError):
+                    bench.run_to_file(target)
+            self.assertEqual(target.read_text(), "another writer")
+            self.assertEqual(len(list(Path(temp).glob("complete.json.*.jsonl"))), 1)
 
     def test_window_starts_at_declaration_even_if_marker_is_far_away(self):
         source = "from mod import find\ndef find():\n" + "    pass\n" * 56 + "    f()  # BUG\n"

@@ -20,3 +20,12 @@ coverage/
 *.pem
 credentials*
 secrets/
+
+# Resource forks on removable storage and local memory journals.
+._*
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*

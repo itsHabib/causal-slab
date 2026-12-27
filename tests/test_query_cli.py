@@ -68,11 +68,12 @@ class AgentTrial(unittest.TestCase):
             source = Path(tmp, "handlers.py")
             source.write_text('raise RuntimeError("must not execute")\n\ndef café():\n    """Local only."""\n    raise ValueError("ERR_TEST")\n', encoding="utf-8")
             Path(tmp, "ignored.py").write_text("bad syntax(", encoding="utf-8")
+            before = set(Path(tmp).iterdir())  # Include filesystem metadata, if any.
             args = (tmp, "ERR_TEST", "--path", source.name)
             result = json.loads(run_cli(*args, "--json").stdout)
             self.assertEqual(result["matches"], ["handlers.py::café"])
             self.assertEqual(result["total_tokens"], len(run_cli(*args, "--prompt").stdout))
-            self.assertEqual(len(list(Path(tmp).iterdir())), 2)
+            self.assertEqual(set(Path(tmp).iterdir()), before)
             ascii_env = {**os.environ, "PYTHONIOENCODING": "ascii:strict"}
             table = run_cli(*args, env=ascii_env).stdout.decode("utf-8")
             self.assertIn("handlers.py::café", table)

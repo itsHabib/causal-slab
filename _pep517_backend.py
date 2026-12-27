@@ -229,7 +229,7 @@ def _write_wheel(
                     if not pkg_dir.is_dir():
                         continue
                     for src in sorted(pkg_dir.rglob("*")):
-                        if not src.is_file():
+                        if not src.is_file() or src.name.startswith("._") or src.name == ".DS_Store":
                             continue
                         if "__pycache__" in src.parts or src.suffix in {".pyc", ".pyo", ".dylib", ".so", ".dll"}:
                             continue
@@ -323,7 +323,7 @@ def build_sdist(
         if not pkg_dir.is_dir():
             continue
         for src in sorted(pkg_dir.rglob("*")):
-            if not src.is_file():
+            if not src.is_file() or src.name.startswith("._") or src.name == ".DS_Store":
                 continue
             if "__pycache__" in src.parts or src.suffix in {".pyc", ".pyo", ".dylib", ".so", ".dll"}:
                 continue

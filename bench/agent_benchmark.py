@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import errno
 from hashlib import sha256
 import json
 import os
@@ -205,7 +206,18 @@ def run_to_file(path):
             file.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
             file.flush()
             os.fsync(file.fileno())
-        os.link(staged, path)
+        try:
+            os.link(staged, path)
+        except OSError as exc:
+            if exc.errno not in (errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS):
+                raise
+            # Some removable filesystems cannot link. Exclusive creation
+            # still prevents clobbering a concurrent writer. Unlike a link,
+            # this copy may be visible mid-write; keep the journal until synced.
+            with path.open("xb") as target:
+                target.write(staged.read_bytes())
+                target.flush()
+                os.fsync(target.fileno())
     Path(journal.name).unlink()
     return report
 
