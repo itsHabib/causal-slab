@@ -283,6 +283,9 @@ func (g *EpistemicGraph) ObserveFact(id, content string) (FactNode, error) {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if key, ok := strings.CutPrefix(id, "inv:"); ok && g.invariants[key].Rev > 0 {
+		return FactNode{}, errors.New("ecs: fact would shadow an invariant")
+	}
 	old := g.facts[id]
 	if err := g.checkID(id, old.Rev); err != nil {
 		return FactNode{}, err
@@ -306,6 +309,9 @@ func (g *EpistemicGraph) PinInvariant(id, predicate string) error {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.facts["inv:"+id].Rev > 0 {
+		return errors.New("ecs: invariant would shadow a fact")
+	}
 	old := g.invariants[id]
 	if err := g.checkID(id, old.Rev); err != nil {
 		return err

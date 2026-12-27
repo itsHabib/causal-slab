@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+import asyncio
 import json
 from pathlib import Path
 import sqlite3
@@ -163,6 +164,26 @@ except StoreConflict:
                 self.assertEqual(peer.compute.planner.block_size, 8)
                 self.assertEqual(peer.step_prompt().kv.reused_vram_blocks, len(turn.kv.block_hashes))
         self.assertIs(type(ECS().tokenizer), CodeTokenizer)
+
+    def test_an_unrelated_task_cannot_join_a_transaction(self):
+        async def run(m):
+            async def other_writer():
+                m.observe_fact("second", "another writer")
+
+            with self.assertRaisesRegex(ValueError, "discard"):
+                with m.transaction():
+                    m.observe_fact("first", "draft")
+                    with self.assertRaisesRegex(RuntimeError, "Another task"):
+                        await asyncio.create_task(other_writer())
+                    raise ValueError("discard")
+            await asyncio.create_task(other_writer())
+
+        with ECS.open(self.path) as mem:
+            asyncio.run(run(mem))
+        with ECS.open(self.path) as mem:
+            self.assertIsNone(mem.graph.get_fact("first"))
+            self.assertEqual(mem.graph.get_fact("second").rev, 1)
+            self.assertEqual(mem.store_revision, 1)
 
     def test_process_death_keeps_last_commit_and_discards_unfinished_work(self):
         self.child("""

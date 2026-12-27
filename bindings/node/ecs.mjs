@@ -78,6 +78,7 @@ export class EpistemicGraph {
   upsertFact(id, content, { summary, tags = [], rev } = {}) {
     requireId(id, 'fact id');
     if (typeof content !== 'string' || !content) throw new TypeError('fact content must be a non-empty string');
+    if (id.startsWith('inv:') && this._invariants.has(id.slice(4))) throw new Error('Fact would shadow an invariant');
     this._claimKind(id, 'fact');
     const old = this._facts.get(id) ?? null;
     const sourceHash = sha256Hex(content);
@@ -106,6 +107,7 @@ export class EpistemicGraph {
   pinInvariant(id, predicateDesc, { tags = [] } = {}) {
     requireId(id, 'invariant id');
     requireId(predicateDesc, 'predicateDesc');
+    if (this._facts.has('inv:' + id)) throw new Error('Invariant would shadow a fact');
     this._claimKind(id, 'invariant');
     const old = this._invariants.get(id) ?? null;
     if (old && old.predicateDesc === predicateDesc) return receipt(id, old.rev, old.rev, [], []);

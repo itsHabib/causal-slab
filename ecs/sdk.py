@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+import asyncio
 import functools
 import json
 from threading import RLock
@@ -133,7 +134,9 @@ class ECS:
         self._lock = RLock()
         self._store: persistence.Journal | None = None
         self._prefix: tuple[str, ...] | None = None
+        self._annotations = {}
         self._in_tx = False
+        self._transaction_task = None
         self._closed = False
 
     @classmethod
@@ -165,6 +168,7 @@ class ECS:
                 self.compute.mipmap.close()
                 self.graph, self.slab, self.compute = other.graph, other.slab, other.compute
                 self._store, self._prefix = other._store, other._prefix
+                self._annotations = other._annotations
                 self.profile, self.budget_tokens = other.profile, other.budget_tokens
             return self.store_revision
 
@@ -181,14 +185,27 @@ class ECS:
     def __exit__(self, *exc) -> None:
         self.close()
 
+    def _check_task(self):
+        # An RLock excludes other threads but cannot distinguish coroutines
+        # sharing one thread. Never enlist an unrelated task in an open batch.
+        try:
+            task = asyncio.current_task()
+        except RuntimeError:  # No running event loop in this thread.
+            task = None
+        if self._in_tx and self._transaction_task is not task:
+            raise RuntimeError("Another task owns this transaction. Use a separate ECS.open handle.")
+        return task
+
     @contextmanager
     def transaction(self):
         """Group SDK calls into one atomic commit. Roll back memory on failure too."""
         with self._lock:
             if self._closed:
                 raise RuntimeError("Slab is closed")
-            nested, self._in_tx = self._in_tx, True
+            task = self._check_task()
             saved = persistence.checkpoint(self)
+            nested, self._in_tx = self._in_tx, True
+            self._transaction_task = task
             try:
                 yield self
                 if not nested and self._store:
@@ -198,12 +215,16 @@ class ECS:
                 raise
             finally:
                 self._in_tx = nested
+                if not nested:
+                    self._transaction_task = None
 
     @contextmanager
     def _write(self):
         with self._lock:
             if self._closed:
                 raise RuntimeError("Slab is closed")
+            if self._in_tx:
+                self._check_task()
             if self._in_tx or not self._store:
                 yield
             else:
@@ -257,6 +278,8 @@ class ECS:
                 base_prior=base_prior,
             )
             receipt = self.graph.upsert_fact(fact)
+            if summary is not None:
+                self._annotations[id] = (fact.rev, {"summary": summary})
             self.slab.put(id, content)
             verification = None
             if auto_verify_stale and receipt.invalidated_claim_ids:
@@ -292,8 +315,11 @@ class ECS:
             requires = self._resolve(depends_on)
             old = self.graph.get_claim(id)
             if old is not None:
-                return self.graph.reverify_claim(id, claim, requires)
-            return self.graph.add_claim(DerivedClaimNode(id=id, rev=1, claim=claim, requires=requires))
+                node = self.graph.reverify_claim(id, claim, requires)
+            else:
+                node = self.graph.add_claim(DerivedClaimNode(id=id, rev=1, claim=claim, requires=requires))
+            self._annotations[id] = (node.rev, {"confidence": float(confidence)})
+            return node
 
     def propose_hypothesis(self, id: str, description: str, *, evidence: Sequence[str | tuple[str, int]] = ()) -> HypothesisNode:
         with self._write():
@@ -348,9 +374,15 @@ class ECS:
 
     def stale_cone(self) -> tuple[str, ...]:
         with self._lock:
+            self._check_task()
             return stale_cone(self.graph)
 
     def epistemic_footer(self) -> str:
+        with self._lock:
+            self._check_task()
+            return self._footer()
+
+    def _footer(self) -> str:
         lines: list[str] = []
         valid = self.graph.valid_claims()
         fresh = [c for c in valid if self.graph.is_claim_fresh(c)]
@@ -419,6 +451,7 @@ class ECS:
         target_hypothesis_id: str | None = None,
     ) -> HandoverCapsule:
         with self._lock:
+            self._check_task()
             probe = None
             if next_action:
                 probe = NextFalsifiableProbe(

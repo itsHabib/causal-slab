@@ -262,3 +262,58 @@ func TestStoreConcurrentWriters(t *testing.T) {
 		t.Fatal("lost concurrent writes", b.StoreRevision())
 	}
 }
+
+type testDurableCodec struct{ ByteTokenizer }
+
+func (testDurableCodec) ID() string { return "test-local" }
+
+func TestStoreOptionsAndReservedKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sessions.db")
+	root := testStore(t, path)
+	checkStore(t, root.PinInvariant("policy", "review"))
+	if _, err := root.ObserveFact("inv:policy", "shadow"); err == nil {
+		t.Fatal("shadowed an invariant")
+	}
+	if _, err := root.ObserveFact("inv:new", "fact"); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.PinInvariant("new", "shadow"); err == nil {
+		t.Fatal("shadowed a fact")
+	}
+	if peer := testStore(t, path); peer.StoreRevision() != 2 {
+		t.Fatal(peer.StoreRevision())
+	}
+
+	for _, codec := range []DurableTokenizer{ByteTokenizer{}, testDurableCodec{}} {
+		opts := StoreOptions{SessionID: "trial ' / ✓ " + codec.ID(), PageSize: 4, BudgetTokens: 2000, CacheSalt: "shared", Tokenizer: codec}
+		mem, err := OpenWithOptions(path, opts)
+		checkStore(t, err)
+		if mem.StoreRevision() != 0 {
+			t.Fatal("leaked a different session")
+		}
+		first, err := mem.Pack("two words")
+		checkStore(t, err)
+		checkStore(t, mem.Close())
+		if first.KV.TotalTokens != len(first.Prompt) || first.KV.BlockSize != 4 {
+			t.Fatal(first.KV)
+		}
+		if _, err := OpenWithOptions(path, StoreOptions{SessionID: opts.SessionID, PageSize: 16, Tokenizer: codec}); !errors.Is(err, ErrStoreOptions) {
+			t.Fatal("accepted a mismatched block size", err)
+		}
+		reopen := StoreOptions{SessionID: opts.SessionID}
+		if codec.ID() != "byte" {
+			if _, err := OpenWithOptions(path, reopen); !errors.Is(err, ErrStoreOptions) {
+				t.Fatal("lost custom codec", err)
+			}
+			reopen.Tokenizer = codec
+		}
+		resume, err := OpenWithOptions(path, reopen)
+		checkStore(t, err)
+		next, err := resume.Pack("two words")
+		checkStore(t, err)
+		if next.KV.ReusedVRAMBlocks != len(first.KV.BlockHashes) || resume.StoreRevision() != 2 {
+			t.Fatal(next.KV)
+		}
+		checkStore(t, resume.Close())
+	}
+}

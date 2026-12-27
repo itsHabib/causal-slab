@@ -23,9 +23,12 @@ import (
 
 // Each Slab serializes access to its own connection. SQLite serializes
 // compare-and-append across independent handles and processes.
-type sqliteJournal struct{ db *C.sqlite3 }
+type sqliteJournal struct {
+	db      *C.sqlite3
+	session string
+}
 
-func openJournal(path string) (journal, error) {
+func openJournal(path, session string) (journal, error) {
 	// Pass a filesystem path, never a SQLite URI with connection options.
 	// Use restrictive create permissions where supported. Never open and
 	// close a raw descriptor for an existing DB: that can release SQLite locks.
@@ -39,7 +42,7 @@ func openJournal(path string) (journal, error) {
 	}
 	name := C.CString(path)
 	defer C.free(unsafe.Pointer(name))
-	j := &sqliteJournal{}
+	j := &sqliteJournal{session: session}
 	rc := C.sqlite3_open_v2(name, &j.db, C.SQLITE_OPEN_READWRITE|C.SQLITE_OPEN_CREATE|C.SQLITE_OPEN_FULLMUTEX, nil)
 	if rc != C.SQLITE_OK {
 		return nil, errors.Join(j.failure("open"), j.close())
@@ -131,17 +134,22 @@ func (j *sqliteJournal) latest() (journalHead, string, error) {
 }
 
 func (j *sqliteJournal) readHead(checkSequence bool) (journalHead, string, error) {
-	const tail = " FROM slab_journal WHERE session='root' ORDER BY revision DESC LIMIT 1"
+	const tail = " FROM slab_journal WHERE session=?1 ORDER BY revision DESC LIMIT 1"
 	sql := "SELECT revision,snapshot,sha256"
 	if checkSequence {
 		// Seek the two newest revisions. Recovery must not scan historical snapshots.
-		sql += ",(SELECT revision FROM slab_journal WHERE session='root' ORDER BY revision DESC LIMIT 1 OFFSET 1)"
+		sql += ",(SELECT revision FROM slab_journal WHERE session=?1 ORDER BY revision DESC LIMIT 1 OFFSET 1)"
 	}
 	stmt, err := j.prepare(sql + tail)
 	if err != nil {
 		return journalHead{}, "", err
 	}
 	defer C.sqlite3_finalize(stmt)
+	session := C.CString(j.session)
+	defer C.free(unsafe.Pointer(session))
+	if C.bind_copy(stmt, 1, session) != C.SQLITE_OK {
+		return journalHead{}, "", j.failure("bind session")
+	}
 	switch C.sqlite3_step(stmt) {
 	case C.SQLITE_DONE:
 		return journalHead{}, "", nil
@@ -186,7 +194,7 @@ func (j *sqliteJournal) append(previous journalHead, data, checksum string) (err
 }
 
 func (j *sqliteJournal) insert(revision int64, data, checksum string) error {
-	stmt, err := j.prepare("INSERT INTO slab_journal(session,revision,snapshot,sha256) VALUES('root',?,?,?)")
+	stmt, err := j.prepare("INSERT INTO slab_journal(session,revision,snapshot,sha256) VALUES(?4,?1,?2,?3)")
 	if err != nil {
 		return err
 	}
@@ -194,7 +202,7 @@ func (j *sqliteJournal) insert(revision int64, data, checksum string) error {
 	if C.sqlite3_bind_int64(stmt, 1, C.sqlite3_int64(revision)) != C.SQLITE_OK {
 		return j.failure("bind revision")
 	}
-	for i, text := range []string{data, checksum} {
+	for i, text := range []string{data, checksum, j.session} {
 		value := C.CString(text)
 		rc := C.bind_copy(stmt, C.int(i+2), value)
 		C.free(unsafe.Pointer(value))

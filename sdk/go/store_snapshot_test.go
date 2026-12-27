@@ -114,7 +114,7 @@ func TestStoreRejectsInvalidSnapshot(t *testing.T) {
 			if data == base || !json.Valid([]byte(data)) {
 				t.Fatal("invalid fixture")
 			}
-			if _, _, err := decodeSnapshot(data, 1); err == nil {
+			if _, _, err := decodeSnapshot(data, 1, StoreOptions{SessionID: "root"}); err == nil {
 				t.Fatal("accepted malformed snapshot")
 			}
 		})

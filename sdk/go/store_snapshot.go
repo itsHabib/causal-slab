@@ -72,6 +72,7 @@ func (x snapshotExtras) forNode(id string, rev int, status string) fields {
 		delete(out, "lod_slices")
 		delete(out, "lods")
 		delete(out, "summary")
+		delete(out, "confidence")
 		delete(out, "contract_slice")
 	}
 	return out
@@ -137,10 +138,14 @@ func withFields(v any, extra fields) (json.RawMessage, error) {
 	return json.Marshal(obj)
 }
 
-func encodeSnapshot(s *Slab, rev int64, x snapshotExtras) (string, error) {
+func encodeSnapshot(s *Slab, rev int64, x snapshotExtras, session string) (string, error) {
+	codec, ok := s.planner.tokenizer.(DurableTokenizer)
+	if !ok {
+		return "", ErrStoreOptions
+	}
 	doc := storedSnapshot{
-		Version: 1, Session: "root", Revision: rev, Budget: s.budget, PageSize: s.planner.blockSize,
-		CacheSalt: s.cacheSalt, Tokenizer: "code-v1",
+		Version: 1, Session: session, Revision: rev, Budget: s.budget, PageSize: s.planner.blockSize,
+		CacheSalt: s.cacheSalt, Tokenizer: codec.ID(),
 		Facts: []json.RawMessage{}, Invariants: []json.RawMessage{},
 		Claims: []json.RawMessage{}, Hypotheses: []json.RawMessage{},
 	}
@@ -199,7 +204,7 @@ func encodeSnapshot(s *Slab, rev int64, x snapshotExtras) (string, error) {
 	return string(raw), err
 }
 
-func decodeSnapshot(data string, rev int64) (*Slab, snapshotExtras, error) {
+func decodeSnapshot(data string, rev int64, opts StoreOptions) (*Slab, snapshotExtras, error) {
 	var x snapshotExtras
 	if !utf8.ValidString(data) {
 		return nil, x, errors.New("snapshot is not UTF-8")
@@ -209,10 +214,25 @@ func decodeSnapshot(data string, rev int64) (*Slab, snapshotExtras, error) {
 	if err != nil {
 		return nil, x, err
 	}
-	if doc.Version != 1 || doc.Session != "root" || doc.Revision != rev || doc.Tokenizer != "code-v1" {
+	if doc.Version != 1 || doc.Session != opts.SessionID || doc.Revision != rev {
 		return nil, x, errors.New("unsupported or mismatched snapshot header")
 	}
-	s, err := NewSlab(doc.Budget, doc.PageSize, doc.CacheSalt)
+	codec := opts.Tokenizer
+	if codec == nil {
+		switch doc.Tokenizer {
+		case "code-v1":
+			codec = CodeTokenizer{}
+		case "byte":
+			codec = ByteTokenizer{}
+		default:
+			return nil, x, fmt.Errorf("%w: provide tokenizer %q", ErrStoreOptions, doc.Tokenizer)
+		}
+	}
+	if codec.ID() != doc.Tokenizer || opts.PageSize != 0 && opts.PageSize != doc.PageSize ||
+		opts.CacheSalt != "" && opts.CacheSalt != doc.CacheSalt || opts.BudgetTokens != 0 && opts.BudgetTokens != doc.Budget {
+		return nil, x, ErrStoreOptions
+	}
+	s, err := NewSlab(doc.Budget, doc.PageSize, doc.CacheSalt, codec)
 	if err != nil {
 		return nil, x, err
 	}
@@ -259,7 +279,7 @@ func (doc *storedSnapshot) loadGraph(g *EpistemicGraph, extras map[string]nodeEx
 		if err != nil {
 			return err
 		}
-		if !validText(i.PredicateDesc) || i.PinHash != digest(i.PredicateDesc) {
+		if !validText(i.PredicateDesc) || i.PinHash != digest(i.PredicateDesc) || g.facts["inv:"+i.ID].Rev != 0 {
 			return fmt.Errorf("invalid invariant %q", i.ID)
 		}
 		if err := register(i.ID, i.Rev, "", extra); err != nil {

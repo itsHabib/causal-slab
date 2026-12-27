@@ -520,3 +520,16 @@ test('corrupt journal never skips the head or publishes a speculative edit', { s
   assert.throws(() => ECS.open(path), InvalidSnapshot);
   m.close();
 });
+
+test('reserved fact aliases cannot produce an unreadable journal', { skip: !hasSQLite }, t => {
+  const path = tempDB(t);
+  const m = ECS.open(path);
+  m.pinInvariant('a', 'one');
+  assert.throws(() => m.observeFact('inv:a', 'shadow'), /shadow/);
+  m.observeFact('inv:b', 'two');
+  assert.throws(() => m.pinInvariant('b', 'shadow'), /shadow/);
+  m.close();
+  const n = ECS.open(path);
+  assert.equal(n.storeRevision, 2);
+  n.close();
+});

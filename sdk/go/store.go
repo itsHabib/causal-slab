@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 var (
@@ -14,6 +15,7 @@ var (
 	// re-evaluate the operation against the new evidence before retrying.
 	ErrStoreConflict    = errors.New("ecs: store revision conflict")
 	ErrStoreClosed      = errors.New("ecs: store closed")
+	ErrStoreOptions     = errors.New("ecs: planner options do not match the journal")
 	ErrStoreCorrupt     = errors.New("ecs: invalid journal")
 	ErrStoreUnavailable = errors.New("ecs: durable storage requires cgo and system SQLite")
 )
@@ -31,7 +33,7 @@ type journal interface {
 
 type slabStore struct {
 	db     journal
-	path   string
+	opts   StoreOptions
 	head   journalHead
 	extras snapshotExtras
 }
@@ -41,22 +43,64 @@ type slabStore struct {
 // Writes are synchronous. Readers see this handle's last committed snapshot
 // until Refresh. Call Close to release the database connection.
 func Open(path string) (*Slab, error) {
+	return OpenWithOptions(path, StoreOptions{})
+}
+
+// DurableTokenizer names a codec so the same vocabulary must be used after restart.
+type DurableTokenizer interface {
+	Tokenizer
+	ID() string
+}
+
+// StoreOptions selects a session and optional immutable planner settings.
+// Omitted settings use the committed values, or the defaults for a new session.
+// Custom tokenizers must have a stable ID and be supplied on every open.
+type StoreOptions struct {
+	SessionID    string
+	BudgetTokens int
+	PageSize     int
+	CacheSalt    string
+	Tokenizer    DurableTokenizer
+}
+
+// OpenWithOptions can also open a session created with MCP --session.
+func OpenWithOptions(path string, opts StoreOptions) (*Slab, error) {
 	if !validText(path) || strings.ContainsRune(path, 0) || path == ":memory:" {
 		return nil, errors.New("ecs: Open requires a database file path")
 	}
-	path, err := filepath.Abs(path)
+	if opts.SessionID == "" {
+		opts.SessionID = "root"
+	}
+	if !validText(opts.SessionID) || strings.ContainsRune(opts.SessionID, 0) || !utf8.ValidString(opts.CacheSalt) {
+		return nil, errors.New("ecs: invalid session name or cache salt")
+	}
+	size, budget, codec := opts.PageSize, opts.BudgetTokens, opts.Tokenizer
+	if size == 0 {
+		size = 64
+	}
+	if budget == 0 {
+		budget = 8192
+	}
+	if codec == nil {
+		codec = CodeTokenizer{}
+	}
+	if !validText(codec.ID()) {
+		return nil, errors.New("ecs: durable tokenizer requires a stable ID")
+	}
+	s, err := NewSlab(budget, size, opts.CacheSalt, codec)
 	if err != nil {
 		return nil, err
 	}
-	db, err := openJournal(path)
+	path, err = filepath.Abs(path)
 	if err != nil {
 		return nil, err
 	}
-	s, err := NewSlab(8192, 64, "")
+	db, err := openJournal(path, opts.SessionID)
 	if err != nil {
-		return nil, errors.Join(err, db.close())
+		return nil, err
 	}
-	s.store = &slabStore{db: db, path: path}
+	s.store = &slabStore{db: db, opts: opts}
+	s.storePath = path
 	s.owner = s
 	if err := s.Refresh(); err != nil {
 		return nil, errors.Join(err, s.Close())
@@ -64,13 +108,8 @@ func Open(path string) (*Slab, error) {
 	return s, nil
 }
 
-// StorePath reports the absolute path of the database, or "" for an in-memory slab.
-func (s *Slab) StorePath() string {
-	if s.store == nil {
-		return ""
-	}
-	return s.store.path
-}
+// StorePath returns an absolute path, including inside Update, or "" in memory.
+func (s *Slab) StorePath() string { return s.storePath }
 
 // StoreRevision reports this handle's committed journal revision. It is
 // independent of individual node revisions and zero for an in-memory slab.
@@ -120,7 +159,10 @@ func (s *Slab) Refresh() error {
 	if head.revision <= st.head.revision {
 		return fmt.Errorf("%w: revision %d replaced or rolled back", ErrStoreCorrupt, st.head.revision)
 	}
-	next, extras, err := decodeSnapshot(data, head.revision)
+	next, extras, err := decodeSnapshot(data, head.revision, st.opts)
+	if errors.Is(err, ErrStoreOptions) {
+		return err
+	}
 	if err != nil {
 		return fmt.Errorf("%w at revision %d: %w", ErrStoreCorrupt, head.revision, err)
 	}
@@ -144,7 +186,7 @@ func (s *Slab) Update(fn func(*Slab) error) error {
 		return ErrStoreClosed
 	}
 	graph := NewEpistemicGraph()
-	tx := &Slab{EpistemicGraph: graph}
+	tx := &Slab{EpistemicGraph: graph, storePath: s.storePath}
 	tx.copyFrom(s)
 	if err := fn(tx); err != nil {
 		return err
@@ -162,7 +204,7 @@ func (s *Slab) Update(fn func(*Slab) error) error {
 			}
 			return st.head.match(head)
 		}
-		data, err := encodeSnapshot(tx, st.head.revision+1, st.extras)
+		data, err := encodeSnapshot(tx, st.head.revision+1, st.extras, st.opts.SessionID)
 		if err != nil {
 			return err
 		}

@@ -14,9 +14,13 @@ try {
       const diff = tx.syncFiles({ 'main.go': 'version two' });
       assert.deepEqual(diff.changed, [['repo:file:main.go', 2]]);
       assert.deepEqual(diff.stale_cone, ['api', 'user']);
+      tx.observeFact('annotation', 'long description', { summary: 'Short' });
+      tx.deriveClaim('extra', 'decorated', { confidence: 0.2, dependsOn: ['annotation'] });
       tx.recordTest('compat', { passed: false, trace: 'expected v1', hypothesisId: 'unchanged' });
     } else {
       assert.equal(mem.storeRevision, 5);
+      assert.equal(tx.graph.getFact('annotation').summary, 'Short');
+      assert.equal(tx.graph.getClaim('extra').confidence, 0.2);
       assert.equal(tx.graph.getFact('metadata').content, 'edited');
       assert.equal(tx.graph.getFact('metadata').rev, 2);
       assert.equal(tx.graph.getHypothesis('confirmed').status, 'CONFIRMED');

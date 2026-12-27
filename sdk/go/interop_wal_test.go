@@ -107,3 +107,32 @@ func TestWALRoundTrip(t *testing.T) {
 	}
 	run("python", "finish")
 }
+
+func TestNamedWALCodecs(t *testing.T) {
+	if err := exec.Command("node", "-e", "require('node:sqlite')").Run(); err != nil {
+		t.Skip("requires node:sqlite")
+	}
+	path := filepath.Join(t.TempDir(), "sessions.db")
+	for _, n := range []string{"1", "4", "64"} {
+		js := "const [,path,n]=process.argv; const m=ECS.open(path,{sessionId:'named '+n,pageSize:+n,tokenizer:new ByteTokenizer()}); m.observeFact('x','old'); m.close()"
+		cmd := exec.Command("node", "--input-type=module", "-e", "import { ECS,ByteTokenizer } from '../../bindings/node/ecs.mjs'; "+js, path, n)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatal(err, string(b))
+		}
+		py := "import sys; sys.path.insert(0,'../..'); from causal_slab import ECS; m=ECS.open(sys.argv[1],session_id='named '+sys.argv[2]); assert m.step_prompt().kv.block_size==int(sys.argv[2]); m.close()"
+		if b, err := exec.Command("python3", "-B", "-c", py, path, n).CombinedOutput(); err != nil {
+			t.Fatal(err, string(b))
+		}
+		m, err := ecs.OpenWithOptions(path, ecs.StoreOptions{SessionID: "named " + n})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := m.Pack("repeat")
+		if err != nil || m.StoreRevision() != 3 || b.KV.TotalTokens != len(b.Prompt) || b.KV.ReusedVRAMBlocks != 0 {
+			t.Fatal(err, b.KV)
+		}
+		if err := m.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

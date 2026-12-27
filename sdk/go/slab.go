@@ -30,6 +30,7 @@ type liveRecord struct {
 type Slab struct {
 	*EpistemicGraph
 	store               *slabStore
+	storePath           string
 	cacheSalt           string
 	budget              int
 	planner             *KVBlockTablePlanner

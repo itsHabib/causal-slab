@@ -156,6 +156,13 @@ def _codec_id(tokenizer) -> str:
 def _snapshot(mem: ECS, revision: int) -> dict:
     g, s, planner = mem.graph, mem.slab, mem.compute.planner
     nodes = g.snapshot_dict()
+    # SDK-specific annotations follow their own revision. Packing alone
+    # must not discard a different runtime's summary or confidence.
+    for group in ("facts", "claims"):
+        for row in nodes[group]:
+            rev, extra = mem._annotations.get(row["id"], (None, None))
+            if rev == row["rev"]:
+                row.update(extra)
     for row in nodes["facts"]:
         f = g.get_fact(row["id"])
         row.update(content=f.full_content, tags=sorted(f.tags), base_prior=f.base_prior, readers=sorted(f.readers))
@@ -193,6 +200,9 @@ def _restore_graph(mem: ECS, data: dict) -> None:
             if node["id"] in seen:
                 raise InvalidSnapshot("Duplicate graph node")
             seen.add(node["id"])
+            field = {"facts": "summary", "claims": "confidence"}.get(group)
+            if field in node:
+                mem._annotations[node["id"]] = (node["rev"], {field: node[field]})
     for f in data["facts"]:
         if content_hash(f["content"]) != f["source_hash"]:
             raise InvalidSnapshot("Invalid fact digest")
@@ -201,7 +211,7 @@ def _restore_graph(mem: ECS, data: dict) -> None:
             if not lods or lods[-1].content != f["content"]:
                 raise InvalidSnapshot("Fact content disagrees with its last level")
         else:
-            lods = build_lod_slices(f["content"], tokenizer=mem.tokenizer)
+            lods = build_lod_slices(f["content"], summary=f.get("summary"), tokenizer=mem.tokenizer)
         g.upsert_fact(FactNode(f["id"], f["rev"], lods, f["source_hash"], frozenset(f.get("tags", ())),
                                f.get("base_prior", 1), f.get("topic", "default"), frozenset(f.get("readers", ["*"]))),
                       mipmap_requires=_refs(f.get("mipmap_requires", [])))
@@ -314,6 +324,7 @@ class _Checkpoint(NamedTuple):
     planner: object
     prefix: tuple | None
     turn: int
+    annotations: dict
 
 
 def checkpoint(mem: ECS) -> _Checkpoint:
@@ -324,19 +335,19 @@ def checkpoint(mem: ECS) -> _Checkpoint:
     slab = (s._l1.copy(), s._tail.copy(), s._live.copy(), s._versions.copy(), s._staged.copy(),
             s._dead_tokens, s._tail_history_tokens, s._cumulative_delta_tax_pct, s._turn_index,
             s._compaction_count, copy(s._physics), s.page_align_frozen)
-    return _Checkpoint(graph, slab, copy(mem.compute.planner), mem._prefix, s._turn_index)
+    return _Checkpoint(graph, slab, copy(mem.compute.planner), mem._prefix, s._turn_index, mem._annotations.copy())
 
 
 def rollback(mem: ECS, state: _Checkpoint) -> None:
     g, s = mem.graph, mem.slab
-    graph, slab, mem.compute.planner, mem._prefix, _ = state
+    graph, slab, mem.compute.planner, mem._prefix, _, mem._annotations = state
     g._facts, g._invariants, g._hypotheses, g._claims, g._dependents, g._fact_requires = graph
     (s._l1, s._tail, s._live, s._versions, s._staged, s._dead_tokens, s._tail_history_tokens,
      s._cumulative_delta_tax_pct, s._turn_index, s._compaction_count, s._physics, s.page_align_frozen) = slab
 
 
 def modified(mem: ECS, state: _Checkpoint) -> bool:
-    graph, slab, planner, prefix, turn = state
+    graph, slab, planner, prefix, turn, _ = state
     g = mem.graph
     return (turn != mem.slab._turn_index or planner._previous != mem.compute.planner._previous
             or prefix != mem._prefix or graph[:4] != (g._facts, g._invariants, g._hypotheses, g._claims))
