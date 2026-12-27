@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -43,6 +44,10 @@ func Open(path string) (*Slab, error) {
 	if !validText(path) || strings.ContainsRune(path, 0) || path == ":memory:" {
 		return nil, errors.New("ecs: Open requires a database file path")
 	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
 	db, err := openJournal(path)
 	if err != nil {
 		return nil, err
@@ -59,7 +64,7 @@ func Open(path string) (*Slab, error) {
 	return s, nil
 }
 
-// StorePath reports the path passed to Open, or "" for an in-memory slab.
+// StorePath reports the absolute path of the database, or "" for an in-memory slab.
 func (s *Slab) StorePath() string {
 	if s.store == nil {
 		return ""
@@ -223,6 +228,7 @@ func (s *Slab) copyFrom(src *Slab) {
 func (p *KVBlockTablePlanner) clone() *KVBlockTablePlanner {
 	return &KVBlockTablePlanner{
 		blockSize: p.blockSize,
+		tokenizer: p.tokenizer,
 		rootHash:  p.rootHash,
 		previous:  slices.Clone(p.previous),
 	}

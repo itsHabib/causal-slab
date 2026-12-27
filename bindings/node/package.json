@@ -17,6 +17,7 @@
   },
   "files": [
     "ecs.mjs",
+    "tokenizer.mjs",
     "ecs.d.ts",
     "index.mjs",
     "README.md"

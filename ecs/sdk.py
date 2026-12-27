@@ -22,7 +22,7 @@ from context_mmu.epistemic import (
 from context_mmu.handover import HandoverCapsule, NextFalsifiableProbe, compile_handover_capsule
 from context_mmu.physics import CachePhysicsProfile, fenced
 from context_mmu.prefix_slab import PrefixStableSlab, SlabTurnReceipt
-from context_mmu.tokenizer import ByteTokenizer, Tokenizer
+from .tokenizer import ByteTokenizer, CodeTokenizer, Tokenizer, checked_token_ids, stable_prefix_tokens
 
 from . import persistence
 from .compute import (
@@ -109,7 +109,8 @@ class ECS:
             raise ValueError("budget_tokens must be a positive int")
         self.session_id = str(session_id)
         self.budget_tokens = budget_tokens
-        self.tokenizer = tokenizer if tokenizer is not None else ByteTokenizer()
+        self.tokenizer = tokenizer if tokenizer is not None else (
+            compute.planner.tokenizer if compute is not None else CodeTokenizer())
         if isinstance(profile, CachePhysicsProfile):
             self.profile = profile
         elif profile == "anthropic":
@@ -360,9 +361,10 @@ class ECS:
             if query:
                 parts.append(f"[QUERY]\n{query}")
             full_prompt = "\n".join(p for p in parts if p)
-            full_token_ids = list(self.tokenizer.encode(full_prompt))
-            kv = self.compute.planner.plan(full_token_ids, frozen_prefix_tokens=receipt.frozen_prefix_tokens)
-            self._prefix = kv.block_hashes[:receipt.frozen_prefix_tokens // kv.block_size]
+            full_token_ids = checked_token_ids(self.tokenizer.encode(full_prompt))
+            frozen = stable_prefix_tokens(self.tokenizer, l0 + l1, full_token_ids)
+            kv = self.compute.planner.plan(full_token_ids, frozen_prefix_tokens=frozen)
+            self._prefix = kv.block_hashes[:frozen // kv.block_size]
             claims = self.graph.claims()
             fresh = tuple(c.id for c in claims if self.graph.is_claim_fresh(c))
             fresh_set = set(fresh)

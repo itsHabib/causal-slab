@@ -3,8 +3,10 @@
 // Mirrors the Python `ecs` package: a causal belief graph with transitive
 // invalidation and negative memory, an append-only prefix-stable slab, a
 // chained-hash KV block planner, a handover capsule compiler and provider
-// payload adapters. Tokens are counted as UTF-8 bytes.
+// payload adapters. Signed handover counts retain their UTF-8 byte format.
 import { createHash } from 'node:crypto';
+import { CodeTokenizer, checkedTokenIds } from './tokenizer.mjs';
+export { ByteTokenizer, CodeTokenizer } from './tokenizer.mjs';
 
 export const DEFAULT_MODEL = 'ibm-granite/granite-4.2-3b';
 export const CLAIM_VALID = 'VALID';
@@ -365,12 +367,15 @@ function firstLine(text) {
 
 const DEFAULT_BOOT = 'ECS PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.';
 
-function padTo(text, pageSize) {
-  const rem = byteTokens(text) % pageSize;
-  return rem === 0 ? text : text + ' '.repeat(pageSize - rem);
+function padTo(tokenizer, prefix, text, pageSize) {
+  const rem = checkedTokenIds(tokenizer.encode(prefix + text)).length % pageSize;
+  if (!rem) return text;
+  const padded = text + ' '.repeat(pageSize - rem);
+  // A model codec can merge padding. Avoid adding useless spaces in that case.
+  return checkedTokenIds(tokenizer.encode(prefix + padded)).length % pageSize === 0 ? padded : text;
 }
 
-function commonPrefixBytes(a, b) {
+function commonPrefixTokens(a, b) {
   const n = Math.min(a.length, b.length);
   let i = 0;
   while (i < n && a[i] === b[i]) i += 1;
@@ -378,27 +383,30 @@ function commonPrefixBytes(a, b) {
 }
 
 export class PrefixStableSlab {
-  constructor({ pageSize = 64, frozenBlocks = [['slab:boot', DEFAULT_BOOT]], sessionId = 'root' } = {}) {
+  constructor({ pageSize = 64, frozenBlocks = [['slab:boot', DEFAULT_BOOT]], sessionId = 'root', tokenizer = new CodeTokenizer() } = {}) {
     if (!Number.isInteger(pageSize) || pageSize < 1) throw new RangeError('pageSize must be a positive integer');
     this.pageSize = pageSize;
     this.sessionId = sessionId;
-    this._l0 = padTo(frozenBlocks.map(([key, content]) => `[${key}]\n${content}\n`).join(''), pageSize);
+    this.tokenizer = tokenizer;
+    this._l0 = padTo(tokenizer, '', frozenBlocks.map(([key, content]) => `[${key}]\n${content}\n`).join(''), pageSize);
     this._l1Records = [];
     this._tail = [];
-    this._live = new Map(); // key -> { rev, content, bytes }
+    this._live = new Map(); // key -> { rev, content, tokens }
     this._retired = new Map(); // deleted key -> last revision
     this._staged = [];
-    this._deadBytes = 0;
+    this._deadTokens = 0;
     this._cumulativeDeadTax = 0;
     this._turnIndex = 0;
     this._compactions = 0;
-    this._previousBytes = new Uint8Array(0);
+    this._previousIds = new Uint8Array(0);
   }
 
-  get frozenL0Tokens() { return byteTokens(this._l0); }
-  get deadTokens() { return this._deadBytes; }
+  _count(text) { return checkedTokenIds(this.tokenizer.encode(text)).length; }
+
+  get frozenL0Tokens() { return this._count(this._l0); }
+  get deadTokens() { return this._deadTokens; }
   get compactionCount() { return this._compactions; }
-  get liveMutableTokens() { let n = 0; for (const v of this._live.values()) n += v.bytes; return n; }
+  get liveMutableTokens() { let n = 0; for (const v of this._live.values()) n += v.tokens; return n; }
 
   _nextRev(key) {
     const staged = this._staged.filter(([, k]) => k === key).length;
@@ -430,46 +438,63 @@ export class PrefixStableSlab {
 
   _l1Text() {
     if (!this._l1Records.length) return '';
-    return padTo(this._l1Records.map(r => r.text).join(''), this.pageSize);
+    return padTo(this.tokenizer, this._l0, this._l1Records.map(r => r.text).join(''), this.pageSize);
   }
 
   _compact() {
     this._l1Records = [...this._live].map(([key, v]) => ({ key, rev: v.rev, text: `[${key}@r${v.rev}]\n${v.content}\n` }));
-    for (const rec of this._l1Records) this._live.get(rec.key).bytes = byteTokens(rec.text);
+    for (const rec of this._l1Records) {
+      this._live.set(rec.key, { ...this._live.get(rec.key), tokens: this._count(rec.text) });
+    }
     this._tail = [];
-    this._deadBytes = 0;
+    this._deadTokens = 0;
     this._cumulativeDeadTax = 0;
     this._compactions += 1;
   }
 
   /** Apply staged writes, evaluate break-even compaction and measure prefix reuse against the previous turn. */
   commitTurn(turnText = '', { forceCompact = false } = {}) {
+    // Keep staged writes intact if the encoder fails, so a retry cannot
+    // duplicate revisions or advance the cache history twice.
+    const before = { ...this };
+    this._live = new Map(this._live);
+    this._retired = new Map(this._retired);
+    this._tail = this._tail.slice();
+    try {
+      return this._commitTurn(turnText, forceCompact);
+    } catch (error) {
+      Object.assign(this, before);
+      throw error;
+    }
+  }
+
+  _commitTurn(turnText, forceCompact) {
     for (const [op, key, content] of this._staged) {
       const prev = this._live.get(key) ?? null;
       const prevRev = prev ? prev.rev : this._retiredRev(key);
       const rev = prevRev + 1;
-      if (prev) this._deadBytes += prev.bytes;
+      if (prev) this._deadTokens += prev.tokens;
       if (op === 'put') {
         const text = prevRev ? `[SUPERSEDES ${key}@r${prevRev} -> r${rev}]\n${content}\n` : `[${key}@r${rev}]\n${content}\n`;
-        const bytes = byteTokens(text);
+        const tokens = this._count(text);
         this._tail.push({ key, rev, text });
-        this._live.set(key, { rev, content, bytes });
+        this._live.set(key, { rev, content, tokens });
       } else {
         const text = `[TOMBSTONE ${key}@r${prevRev}]\n`;
         this._tail.push({ key, rev, text, tombstone: true });
-        this._deadBytes += byteTokens(text);
+        this._deadTokens += this._count(text);
         this._live.delete(key);
         this._retired.set(key, rev);
       }
     }
     this._staged = [];
-    this._cumulativeDeadTax += this._deadBytes;
+    this._cumulativeDeadTax += this._deadTokens;
     const liveMutable = this.liveMutableTokens;
     let compacted = false;
     let compactionReason = 'none';
     if (forceCompact) {
       compacted = true; compactionReason = 'forced';
-    } else if (this._deadBytes > 0 && this._cumulativeDeadTax >= liveMutable) {
+    } else if (this._deadTokens > 0 && this._cumulativeDeadTax >= liveMutable) {
       compacted = true; compactionReason = 'break_even';
     }
     if (compacted) this._compact();
@@ -480,30 +505,32 @@ export class PrefixStableSlab {
     const turnBlock = turnText ? `[turn ${this._turnIndex}]\n${turnText}\n` : '';
     const deltaTail = tailText + turnBlock;
     const renderedPrompt = frozenPrefix + deltaTail;
-    const bytes = encoder.encode(renderedPrompt);
-    const cachedTokens = commonPrefixBytes(bytes, this._previousBytes);
-    this._previousBytes = bytes;
+    const tokens = Uint32Array.from(checkedTokenIds(this.tokenizer.encode(renderedPrompt)));
+    const cachedTokens = commonPrefixTokens(tokens, this._previousIds);
+    // An encoder may merge the last token into a following record. Count
+    // only IDs which survive appending the actual tail to the frozen prefix.
+    const frozenEnd = commonPrefixTokens(tokens, checkedTokenIds(this.tokenizer.encode(frozenPrefix)));
+    const l0End = Math.min(frozenEnd, commonPrefixTokens(tokens, checkedTokenIds(this.tokenizer.encode(this._l0))));
 
     const spans = [];
     let cursor = 0;
-    const pushSpan = (text, dead) => { const n = byteTokens(text); spans.push([cursor, cursor + n, dead]); cursor += n; };
+    const pushSpan = (text, dead) => { const n = this._count(text); spans.push([cursor, cursor + n, dead]); cursor += n; };
     pushSpan(this._l0, false);
     for (const rec of this._l1Records) pushSpan(rec.text, this._live.get(rec.key)?.rev !== rec.rev);
-    if (l1) cursor = byteTokens(frozenPrefix);
+    cursor = frozenEnd;
     for (const rec of this._tail) pushSpan(rec.text, rec.tombstone || this._live.get(rec.key)?.rev !== rec.rev);
-    const frozenEnd = byteTokens(frozenPrefix);
-    const l0End = byteTokens(this._l0);
     const pageMap = [];
-    for (let start = 0, idx = 0; start < bytes.length; start += this.pageSize, idx += 1) {
-      const end = Math.min(bytes.length, start + this.pageSize);
+    for (let start = 0, idx = 0; start < tokens.length; start += this.pageSize, idx += 1) {
+      const end = Math.min(tokens.length, start + this.pageSize);
       const hasDead = spans.some(([s, e, dead]) => dead && s < end && e > start);
       let state;
       if (compacted && start >= l0End) state = 'COMPACTED_WRITE';
       else if (end <= cachedTokens) state = hasDead ? 'SUPERSEDED' : 'CACHED';
       else state = 'APPEND_DELTA';
-      pageMap.push(Object.freeze({ pageIndex: idx, tokenStart: start, tokenEnd: end, zone: start < frozenEnd ? 'FROZEN_PREFIX' : 'DELTA_TAIL', state }));
+      pageMap.push(Object.freeze({ pageIndex: idx, tokenStart: start, tokenEnd: end, zone: end <= frozenEnd ? 'FROZEN_PREFIX' : 'DELTA_TAIL', state }));
     }
 
+    this._previousIds = tokens;
     const turnIndex = this._turnIndex;
     this._turnIndex += 1;
     return Object.freeze({
@@ -515,12 +542,12 @@ export class PrefixStableSlab {
       l1Snapshot: l1,
       frozenPrefix,
       deltaTail,
-      promptTokens: bytes.length,
+      promptTokens: tokens.length,
       cachedTokens,
-      prefillTokens: bytes.length - cachedTokens,
-      prefixReusePct: bytes.length ? Math.round((cachedTokens / bytes.length) * 10000) / 100 : 0,
+      prefillTokens: tokens.length - cachedTokens,
+      prefixReusePct: tokens.length ? Math.round((cachedTokens / tokens.length) * 10000) / 100 : 0,
       frozenPrefixTokens: frozenEnd,
-      deadTokens: this._deadBytes,
+      deadTokens: this._deadTokens,
       liveMutableTokens: this.liveMutableTokens,
       pageMap: Object.freeze(pageMap),
     });
@@ -549,20 +576,21 @@ function uint32le(tokens) {
 }
 
 export class KVBlockTablePlanner {
-  constructor({ pageSize = 64, cacheSalt = '' } = {}) {
+  constructor({ pageSize = 64, cacheSalt = '', tokenizer = new CodeTokenizer() } = {}) {
     if (!Number.isInteger(pageSize) || pageSize < 1) throw new RangeError('pageSize must be a positive integer');
     this.pageSize = pageSize;
     this.cacheSalt = cacheSalt;
+    this.tokenizer = tokenizer;
     this.rootHash = sha256Hex(`ecs-kv-root${cacheSalt}`);
     this.lastHashes = [];
   }
 
   blockHashes(prompt) {
-    const bytes = typeof prompt === 'string' ? encoder.encode(prompt) : prompt;
+    const tokens = checkedTokenIds(typeof prompt === 'string' ? this.tokenizer.encode(prompt) : prompt);
     const hashes = [];
     let prev = this.rootHash;
-    for (let start = 0; start + this.pageSize <= bytes.length; start += this.pageSize) {
-      prev = sha256Hex(prev, uint32le(bytes.subarray(start, start + this.pageSize)));
+    for (let start = 0; start + this.pageSize <= tokens.length; start += this.pageSize) {
+      prev = sha256Hex(prev, uint32le(tokens.subarray(start, start + this.pageSize)));
       hashes.push(prev);
     }
     return hashes;
@@ -573,17 +601,19 @@ export class KVBlockTablePlanner {
    * pinnedVramBlocks: the reused blocks that lie wholly inside the frozen prefix (all reused blocks when frozenTokens is omitted).
    */
   plan(prompt, previousHashes = this.lastHashes, { frozenTokens } = {}) {
-    const bytes = typeof prompt === 'string' ? encoder.encode(prompt) : prompt;
-    const blockHashes = this.blockHashes(bytes);
+    const tokens = checkedTokenIds(typeof prompt === 'string' ? this.tokenizer.encode(prompt) : prompt);
+    const blockHashes = this.blockHashes(tokens);
     let reused = 0;
     while (reused < blockHashes.length && reused < previousHashes.length && blockHashes[reused] === previousHashes[reused]) reused += 1;
-    const totalBlocks = Math.ceil(bytes.length / this.pageSize);
+    const totalBlocks = Math.ceil(tokens.length / this.pageSize);
     const frozenBlocks = frozenTokens === undefined ? reused : Math.floor(frozenTokens / this.pageSize);
-    const pinned = Math.min(reused, frozenBlocks);
+    const pinned = Math.min(reused, Math.max(0, frozenBlocks));
     this.lastHashes = blockHashes;
     return Object.freeze({
       blockHashes: Object.freeze(blockHashes),
       totalBlocks,
+      totalTokens: tokens.length,
+      partialTailTokens: tokens.length % this.pageSize,
       fullBlocks: blockHashes.length,
       pinnedVramBlocks: pinned,
       reusedVramBlocks: reused,
@@ -648,12 +678,13 @@ export function compileHandoverCapsule(graph, {
 // ---------------------------------------------------------------------------
 
 export class ECS {
-  constructor({ sessionId = 'root', budgetTokens = 8192, pageSize = 64, frozenBlocks, cacheSalt = '' } = {}) {
+  constructor({ sessionId = 'root', budgetTokens = 8192, pageSize = 64, frozenBlocks, cacheSalt = '', tokenizer = new CodeTokenizer() } = {}) {
     this.sessionId = requireId(sessionId, 'sessionId');
     this.budgetTokens = budgetTokens;
     this.graph = new EpistemicGraph();
-    this.slab = new PrefixStableSlab({ pageSize, sessionId, ...(frozenBlocks ? { frozenBlocks } : {}) });
-    this.planner = new KVBlockTablePlanner({ pageSize, cacheSalt });
+    this.tokenizer = tokenizer;
+    this.slab = new PrefixStableSlab({ pageSize, sessionId, tokenizer, ...(frozenBlocks ? { frozenBlocks } : {}) });
+    this.planner = new KVBlockTablePlanner({ pageSize, cacheSalt, tokenizer });
   }
 
   _resolveRefs(refs) {
@@ -718,7 +749,7 @@ export class ECS {
     if (includeEpistemicFooter) parts.push(this._footer());
     if (query) parts.push(`[QUERY]\n${query}`);
     const turn = this.slab.commitTurn(parts.join('\n'));
-    const kv = this.planner.plan(turn.renderedPrompt, this.planner.lastHashes, { frozenTokens: turn.frozenPrefixTokens });
+    const kv = this.planner.plan(this.slab._previousIds, this.planner.lastHashes, { frozenTokens: turn.frozenPrefixTokens });
     return Object.freeze({
       sessionId: this.sessionId,
       turnIndex: turn.turnIndex,
@@ -908,7 +939,7 @@ export function toVllmGraniteRequest(bundle, { model = DEFAULT_MODEL, maxTokens 
     metadata: {
       kv_block_hashes: bundle.blockHashes,
       page_size: bundle.pageSize,
-      frozen_prefix_tokens: byteTokens(bundle.frozenPrefix),
+      frozen_prefix_tokens: bundle.slab.frozenPrefixTokens,
     },
   };
 }

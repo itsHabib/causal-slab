@@ -16,7 +16,7 @@ func TestKVChainAndTail(t *testing.T) {
 			t.Fatalf("accepted block size %d", size)
 		}
 	}
-	p, err := ecs.NewKVBlockTablePlanner(4, "s")
+	p, err := ecs.NewKVBlockTablePlanner(4, "s", ecs.ByteTokenizer{})
 	coreOK(t, err)
 	// Shared with Python's test_ecs_sdk_and_compute and Node's test_ecs.
 	const last = "a73a3823d1df40de8f94087087da56d04f60c5d47a429294bcb8378ffa0a0693"
@@ -39,7 +39,7 @@ func TestKVChainAndTail(t *testing.T) {
 }
 
 func TestKVModelIDsAndUTF8(t *testing.T) {
-	p, err := ecs.NewKVBlockTablePlanner(2, "café")
+	p, err := ecs.NewKVBlockTablePlanner(2, "café", ecs.ByteTokenizer{})
 	coreOK(t, err)
 	ids := []uint32{0, 257, 0xff01, 0xffffffff, 9}
 	expected := fmt.Sprintf("%x", sha256.Sum256([]byte("ecs-kv-rootcafé")))

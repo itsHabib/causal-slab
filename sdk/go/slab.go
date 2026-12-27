@@ -40,21 +40,29 @@ type Slab struct {
 	cumulativeDeadBytes int
 }
 
-// NewSlab uses the given UTF-8 byte budget, tokens per page and cache salt.
-func NewSlab(budgetTokens, pageSize int, cacheSalt string) (*Slab, error) {
+// NewSlab uses the given token budget, page size and cache salt. Its
+// optional tokenizer works exactly as in NewKVBlockTablePlanner.
+func NewSlab(budgetTokens, pageSize int, cacheSalt string, tokenizers ...Tokenizer) (*Slab, error) {
 	if budgetTokens <= 0 {
 		return nil, errors.New("ecs: budget must be positive")
 	}
-	planner, err := NewKVBlockTablePlanner(pageSize, cacheSalt)
+	planner, err := NewKVBlockTablePlanner(pageSize, cacheSalt, tokenizers...)
 	if err != nil {
 		return nil, err
 	}
 	return &Slab{EpistemicGraph: NewEpistemicGraph(), budget: budgetTokens, planner: planner, cacheSalt: cacheSalt}, nil
 }
 
-func (s *Slab) aligned(text string) string {
-	if rem := len(text) % s.planner.blockSize; rem != 0 {
-		return text + strings.Repeat(" ", s.planner.blockSize-rem)
+// Try one page of padding at most. A custom codec may merge spaces, so
+// keep the original text if the actual candidate would still be unaligned.
+func (s *Slab) aligned(prefix, text string) string {
+	encode := s.planner.tokenizer.Encode
+	size := s.planner.blockSize
+	if rem := len(encode(prefix+text)) % size; rem != 0 {
+		padded := text + strings.Repeat(" ", size-rem)
+		if len(encode(prefix+padded))%size == 0 {
+			return padded
+		}
 	}
 	return text
 }
@@ -114,7 +122,7 @@ func (s *Slab) Pack(query string) (PromptBundle, error) {
 	for _, i := range byID(s.invariants) {
 		rules.WriteString(i.line())
 	}
-	l0, footer := s.aligned(rules.String()), s.footer(query)
+	l0, footer := s.aligned("", rules.String()), s.footer(query)
 	facts := byID(s.facts)
 	live := make(map[string]liveRecord, len(facts))
 	dead, liveBytes := s.deadBytes, 0
@@ -130,7 +138,10 @@ func (s *Slab) Pack(query string) (PromptBundle, error) {
 	}
 	tax := s.cumulativeDeadBytes + dead
 	l1, delta := s.snapshot, s.delta+changes.String()
-	needsSpace := len(l0)+len(l1)+len(delta)+len(footer) > s.budget
+	encode := s.planner.tokenizer.Encode
+	prompt := l0 + l1 + delta + footer
+	tokens := encode(prompt)
+	needsSpace := len(tokens) > s.budget
 	initial := len(s.live) == 0
 	// Even a newly appended fact can fit in the snapshot's former padding.
 	compact := !initial && ((dead > 0 && tax >= liveBytes) || (needsSpace && len(delta) > 0))
@@ -140,26 +151,33 @@ func (s *Slab) Pack(query string) (PromptBundle, error) {
 		for _, f := range facts {
 			rebuilt[f.ID] = appendFact(&snapshot, f, 0)
 		}
-		candidate := s.aligned(snapshot.String())
-		if !initial && !needsSpace && len(l0)+len(candidate)+len(footer) > s.budget {
+		candidate := s.aligned(l0, snapshot.String())
+		rebuiltPrompt := l0 + candidate + footer
+		rebuiltTokens := encode(rebuiltPrompt)
+		if !initial && !needsSpace && len(rebuiltTokens) > s.budget {
 			// Padding a newly enlarged snapshot can take an extra page.
 			// Keep the still-fitting delta layout and its original sizes.
 			compact = false
 		} else {
 			live, l1, delta = rebuilt, candidate, ""
+			prompt, tokens = rebuiltPrompt, rebuiltTokens
 			dead, tax = 0, 0
 		}
 	}
-	n := len(l0) + len(l1) + len(delta) + len(footer)
+	n := len(tokens)
 	if n > s.budget {
-		return PromptBundle{}, fmt.Errorf("%w: packed prompt needs %d bytes, have %d", ErrBudgetExceeded, n, s.budget)
+		return PromptBundle{}, fmt.Errorf("%w: packed prompt needs %d tokens, have %d", ErrBudgetExceeded, n, s.budget)
 	}
 	s.dirty = true
 	s.snapshot, s.delta, s.live = l1, delta, live
 	s.deadBytes, s.cumulativeDeadBytes = dead, tax
-	prompt := l0 + l1 + delta + footer
-	frozen := len(l0) + len(l1)
-	plan := s.planner.Plan(prompt, frozen)
+	// Only IDs unchanged after appending the mutable tail are frozen.
+	prefix := encode(l0 + l1)
+	frozen := 0
+	for frozen < len(prefix) && frozen < n && prefix[frozen] == tokens[frozen] {
+		frozen++
+	}
+	plan := s.planner.PlanTokens(tokens, frozen)
 	return PromptBundle{
 		Prompt: prompt, L0: l0, L1: l1, Delta: delta, Compacted: compact, KV: plan,
 		PrefixHashes: slices.Clone(plan.BlockHashes[:frozen/plan.BlockSize]),

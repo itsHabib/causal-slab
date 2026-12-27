@@ -70,6 +70,7 @@ func (x snapshotExtras) forNode(id string, rev int, status string) fields {
 	delete(out, "stale_causes")
 	if n.rev != rev {
 		delete(out, "lod_slices")
+		delete(out, "lods")
 		delete(out, "summary")
 		delete(out, "contract_slice")
 	}

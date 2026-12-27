@@ -100,7 +100,7 @@ func TestCrossLanguageGolden(t *testing.T) {
 	blocks := 0
 	for i, py := range python {
 		js := node[i]
-		planner, err := ecs.NewKVBlockTablePlanner(py.Size, py.Salt)
+		planner, err := ecs.NewKVBlockTablePlanner(py.Size, py.Salt, ecs.ByteTokenizer{})
 		coreOK(t, err)
 		hashes := planner.Plan(py.Prompt, 0).BlockHashes
 		tokenHashes := planner.HashBlocks(py.Tokens)

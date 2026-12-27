@@ -20,7 +20,7 @@ from context_mmu.arena import PromptBlock
 from context_mmu.epistemic import DerivedClaimNode, FactNode, HypothesisNode, InvariantNode, content_hash
 from context_mmu.mipmap import LODSlice
 from context_mmu.physics import CachePhysicsProfile, fenced
-from context_mmu.tokenizer import ByteTokenizer
+from .tokenizer import ByteTokenizer, CodeTokenizer
 
 from .compute import build_lod_slices
 
@@ -239,7 +239,7 @@ def open_slab(cls, path, *, session_id="root", budget_tokens=None, page_size=Non
         profile = saved_profile
         budget_tokens, cache_salt = data["budget_tokens"], data["cache_salt"]
         if tokenizer is None:
-            tokenizer = {"byte": ByteTokenizer}.get(data["tokenizer"], lambda: None)()
+            tokenizer = {"byte": ByteTokenizer, "code-v1": CodeTokenizer}.get(data["tokenizer"], lambda: None)()
         if tokenizer is None or _codec_id(tokenizer) != data["tokenizer"]:
             raise ValueError("Tokenizer mismatch. Pass the original tokenizer with its stable id.")
     mem = cls(session_id=session_id, page_size=page_size, budget_tokens=8192 if budget_tokens is None else budget_tokens,

@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
+from context_mmu.tokenizer import ByteTokenizer
 from ecs import KVBlockTablePlanner
 from ecs.service import ECSCloudService
 
@@ -63,7 +64,7 @@ def vectors(service):
             raise ValueError("Invalid reference capsule")
         size = (16, 31, 64, 128)[n % 4]
         salt = f"tenant:{n}/π" if n % 3 else ""
-        planner = KVBlockTablePlanner(block_size=size, cache_salt=salt)
+        planner = KVBlockTablePlanner(block_size=size, cache_salt=salt, tokenizer=ByteTokenizer())
         tokens = [0, 255, 65536, 2**32 - 1] + [rng.getrandbits(32) for _ in range(3 * size)]
         yield {
             "graph": graph, "slab_id": sid, "prompt": prompt, "size": size, "salt": salt,
@@ -74,5 +75,5 @@ def vectors(service):
 
 
 if __name__ == "__main__":
-    with closing(ECSCloudService(db_path=":memory:", signing_secret=PUBLIC_TEST_VECTOR)) as app:
+    with closing(ECSCloudService(db_path=":memory:", signing_secret=PUBLIC_TEST_VECTOR, tokenizer=ByteTokenizer())) as app:
         print(json.dumps(list(vectors(app)), separators=(",", ":")))

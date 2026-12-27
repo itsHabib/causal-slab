@@ -2,12 +2,12 @@
 // both native hashes with node:crypto, independently of the Go implementation.
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { ECS, KVBlockTablePlanner } from '../../../bindings/node/ecs.mjs';
+import { ByteTokenizer, ECS, KVBlockTablePlanner } from '../../../bindings/node/ecs.mjs';
 
 const rows = JSON.parse(readFileSync(0, 'utf8'));
 const results = rows.map(({ graph, slab_id, prompt, size, salt, tokens, capsule }) => {
-  const planner = new KVBlockTablePlanner({ pageSize: size, cacheSalt: salt });
-  const mem = new ECS({ sessionId: slab_id, budgetTokens: 65536 });
+  const planner = new KVBlockTablePlanner({ tokenizer: new ByteTokenizer(), pageSize: size, cacheSalt: salt });
+  const mem = new ECS({ tokenizer: new ByteTokenizer(), sessionId: slab_id, budgetTokens: 65536 });
   for (const { id, predicate } of graph.invariants) mem.pinInvariant(id, predicate);
   for (const { id, content } of graph.facts) mem.observeFact(id, content);
   for (const { id, claim, depends_on } of graph.claims) mem.deriveClaim(id, claim, { dependsOn: depends_on });

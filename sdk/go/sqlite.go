@@ -16,7 +16,7 @@ import "C"
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
+	"os"
 	"time"
 	"unsafe"
 )
@@ -27,11 +27,17 @@ type sqliteJournal struct{ db *C.sqlite3 }
 
 func openJournal(path string) (journal, error) {
 	// Pass a filesystem path, never a SQLite URI with connection options.
-	absolute, err := filepath.Abs(path)
-	if err != nil {
+	// Use restrictive create permissions where supported. Never open and
+	// close a raw descriptor for an existing DB: that can release SQLite locks.
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err == nil {
+		if err = file.Close(); err != nil {
+			return nil, err
+		}
+	} else if !errors.Is(err, os.ErrExist) {
 		return nil, err
 	}
-	name := C.CString(absolute)
+	name := C.CString(path)
 	defer C.free(unsafe.Pointer(name))
 	j := &sqliteJournal{}
 	rc := C.sqlite3_open_v2(name, &j.db, C.SQLITE_OPEN_READWRITE|C.SQLITE_OPEN_CREATE|C.SQLITE_OPEN_FULLMUTEX, nil)
@@ -128,8 +134,8 @@ func (j *sqliteJournal) readHead(checkSequence bool) (journalHead, string, error
 	const tail = " FROM slab_journal WHERE session='root' ORDER BY revision DESC LIMIT 1"
 	sql := "SELECT revision,snapshot,sha256"
 	if checkSequence {
-		// Check continuity in the same read snapshot, outside the writer lock.
-		sql += ",(SELECT count(*) FROM slab_journal WHERE session='root'),(SELECT min(revision) FROM slab_journal WHERE session='root')"
+		// Seek the two newest revisions. Recovery must not scan historical snapshots.
+		sql += ",(SELECT revision FROM slab_journal WHERE session='root' ORDER BY revision DESC LIMIT 1 OFFSET 1)"
 	}
 	stmt, err := j.prepare(sql + tail)
 	if err != nil {
@@ -147,7 +153,7 @@ func (j *sqliteJournal) readHead(checkSequence bool) (journalHead, string, error
 		return journalHead{}, "", fmt.Errorf("%w: invalid row types", ErrStoreCorrupt)
 	}
 	rev := C.sqlite3_column_int64(stmt, 0)
-	if rev < 1 || checkSequence && (C.sqlite3_column_int64(stmt, 3) != rev || C.sqlite3_column_int64(stmt, 4) != 1) {
+	if rev < 1 || checkSequence && C.sqlite3_column_int64(stmt, 3) != rev-1 {
 		return journalHead{}, "", fmt.Errorf("%w: invalid revision sequence", ErrStoreCorrupt)
 	}
 	data, sum := column(stmt, 1), column(stmt, 2)

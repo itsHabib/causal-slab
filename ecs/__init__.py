@@ -33,6 +33,7 @@ from .native import (
     ecs_plan_kv_blocks,
     ecs_stale_cone_bitset,
 )
+from .tokenizer import ByteTokenizer, CodeTokenizer, TiktokenBPE, Tokenizer
 from .persistence import InvalidSnapshot, StoreConflict
 from .sdk import ECS, ECSTurnBundle, FactObservationResult, tool
 
@@ -42,6 +43,10 @@ __all__ = [
     "DEFAULT_KERNEL",
     "DEFAULT_MODEL",
     "ECS",
+    "CodeTokenizer",
+    "ByteTokenizer",
+    "TiktokenBPE",
+    "Tokenizer",
     "InvalidSnapshot",
     "StoreConflict",
     "ECSTurnBundle",
