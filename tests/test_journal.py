@@ -206,9 +206,11 @@ os._exit(27)
             self.assertEqual(m.store_revision, 1)
             self.assertEqual(m.observe_fact("f", "after").rev, 2)
 
-    def rpc(self, *requests, repo=None):
+    def rpc(self, *requests, repo=None, paths=()):
         payload = "\n".join(json.dumps(r) for r in (INIT, *requests)) + "\n"
         opts = ["--repo", str(repo)] if repo else []
+        for path in paths:
+            opts.extend(["--path", path])
         p = subprocess.run([sys.executable, "-B", "-m", "ecs", "mcp", "--db", str(self.path), *opts],
                            input=payload, text=True, capture_output=True, timeout=15, check=True)
         self.assertEqual(p.stderr, "")
@@ -377,6 +379,36 @@ os._exit(27)
         self.assertTrue(failed["isError"])
         self.assertEqual(done["structuredContent"]["fact_revisions"], {fid: 2})
         self.assertEqual(done["structuredContent"]["store_revision"], 3)
+
+    def test_git_path_filter_handles_scoped_removal_without_erasing_other_work(self):
+        root = self.path.parent / "scoped"
+        (root / "a b").mkdir(parents=True)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True)
+        selected = root / "a b" / "rule.py"
+        selected.write_text("def check(): return True\n")
+        (root / "a b-more").write_text("not in the selected tree")
+        (root / "extra").write_text("another file")
+        subprocess.run(["git", "add", "--", "a b/rule.py", "a b-more", "extra"], cwd=root, env=env, check=True)
+        opts = dict(repo=root, paths=["a b/", "extra"])
+        symbol = "repo:symbol:a%20b/rule.py#check"
+        first, = self.rpc(call(1, "slab_pack", sync_repo=True, auto_symbols=True,
+                               claims=[dict(id="tested", claim="verified", depends_on=[symbol])]), **opts)
+        self.assertEqual(first["structuredContent"]["fact_revisions"],
+                         {"repo:file:a%20b/rule.py": 1, "repo:file:extra": 1, symbol: 1})
+        selected.unlink()
+        (root / "extra").write_text("outside the new scope")
+        second, = self.rpc(call(2, "slab_pack", sync_repo=True), repo=root, paths=["a b"])
+        self.assertEqual(second["structuredContent"]["fact_revisions"],
+                         {"repo:file:a%20b/rule.py": 2, "repo:file:extra": 1, symbol: 2})
+        self.assertEqual(second["structuredContent"]["stale_cone"], ["tested"])
+        fail, = self.rpc(call(3, "slab_pack", sync_repo=True), repo=root, paths=["../other"])
+        self.assertTrue(fail["isError"])
+        with ECS.open(self.path) as mem:
+            self.assertEqual(mem.store_revision, 2)
+            for paths in ([], "extra", [None], [".git"], ["/etc"], [""]):
+                with self.assertRaises(ValueError):
+                    mem.sync_repo(root, paths=paths)
 
     def test_portable_pin_and_text_validation(self):
         with ECS.open(self.path) as mem:

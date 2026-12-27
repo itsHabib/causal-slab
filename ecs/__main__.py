@@ -231,10 +231,11 @@ def _check_input(value: Any, schema: dict[str, Any], field: str = "arguments") -
 
 
 class _MCPSession:
-    def __init__(self, db=None, session="root", repo=None, tokenizer=None) -> None:
+    def __init__(self, db=None, session="root", repo=None, tokenizer=None, paths=None) -> None:
         self.version: str | None = None
         self.tools = {tool["name"]: tool for tool in _mcp_tools()}
         self.repo = repo
+        self.paths = paths
         self.mem = (ECS.open(db, session_id=session, tokenizer=tokenizer) if db
                     else ECS(session_id=session, tokenizer=tokenizer))
 
@@ -280,7 +281,7 @@ class _MCPSession:
             if args.get("sync_repo"):
                 if not self.repo or "files" in args:
                     raise ValueError("sync_repo requires --repo and cannot be combined with files")
-                report = sync_repo(mem, self.repo, **options)
+                report = sync_repo(mem, self.repo, paths=self.paths, **options)
             elif "files" in args or "symbols" in args:
                 report = sync_files(mem, args.get("files", {}), **options)
             elif options["auto_symbols"]:
@@ -315,7 +316,10 @@ class _MCPSession:
             mem.compute.planner = copy(previous)
             turn = mem.step_prompt(query=query)
         if turn.kv.total_tokens > budget:
-            raise ValueError(f"Packed prompt requires {turn.kv.total_tokens} tokens, budget is {budget}")
+            hint = ""
+            if args.get("sync_repo"):
+                hint = ". For a large checkout, start a fresh --session with --path or raise budget_tokens."
+            raise ValueError(f"Packed prompt requires {turn.kv.total_tokens} tokens, budget is {budget}{hint}")
         return {**report, "prompt": turn.prompt, "kv": turn.kv.to_dict(), "prefix_hashes": mem._prefix,
                 "valid_claim_ids": turn.valid_claim_ids, "stale_claim_ids": turn.stale_claim_ids,
                 "ruled_out_ids": turn.ruled_out_ids, "fact_revisions": {f.id: f.rev for f in mem.graph.facts()}}
@@ -416,7 +420,7 @@ def mcp(args: argparse.Namespace) -> int:
     if args.tokenizer == "byte":
         from context_mmu.tokenizer import ByteTokenizer
         tokenizer = ByteTokenizer()
-    session = _MCPSession(args.db, args.session, args.repo, tokenizer)
+    session = _MCPSession(args.db, args.session, args.repo, tokenizer, args.path)
     stream = sys.stdin.buffer
     while line := stream.readline(_MAX_LINE + 1):
         if len(line) > _MAX_LINE:
@@ -863,10 +867,13 @@ def main(argv: list[str] | None = None) -> int:
     mp.add_argument("--db", help="Persist local agent memory in a private SQLite WAL file")
     mp.add_argument("--session", default="root", help="Journal session, shared by SDKs (default: root)")
     mp.add_argument("--repo", type=Path, help="Allow sync_repo on this Git checkout only")
+    mp.add_argument("--path", action="append", help="Limit --repo scans to a relative file or directory (repeatable)")
     mp.add_argument("--tokenizer", choices=["byte"], help="Use the legacy UTF-8 byte planner")
     mp.add_argument("--self-test", action="store_true", help="Exercise all four tools locally and exit")
     mp.set_defaults(fn=mcp)
     args = parser.parse_args(argv)
+    if args.fn is mcp and args.path and not args.repo:
+        parser.error("mcp --path requires --repo")
     return args.fn(args)
 
 

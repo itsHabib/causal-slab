@@ -365,10 +365,10 @@ class ECS:
         from .repo_bridge import sync_files
         return sync_files(self, files, snapshot=snapshot, symbols=symbols, auto_symbols=auto_symbols)
 
-    def sync_repo(self, root, *, symbols=None, auto_symbols=False) -> dict:
-        """Scan tracked working files once, including unstaged edits."""
+    def sync_repo(self, root, *, symbols=None, auto_symbols=False, paths=None) -> dict:
+        """Scan tracked working files once. Optional paths select literal files and directories."""
         from .repo_bridge import sync_repo
-        return sync_repo(self, root, symbols=symbols, auto_symbols=auto_symbols)
+        return sync_repo(self, root, symbols=symbols, auto_symbols=auto_symbols, paths=paths)
 
     def record_test(self, name: str, *, passed: bool, trace: str = "", hypothesis_id: str = "",
                     description: str = "", invariants=None) -> dict:

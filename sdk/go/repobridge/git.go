@@ -75,8 +75,17 @@ func SyncRepo(s *ecs.Slab, root string, symbols Symbols) (Report, error) {
 	return SyncRepoWithOptions(s, root, Options{Symbols: symbols})
 }
 
+func selected(path string, roots []string) bool {
+	for _, base := range roots {
+		if path == base || strings.HasPrefix(path, base+"/") {
+			return true
+		}
+	}
+	return roots == nil
+}
+
 // SyncRepoWithOptions scans tracked working files with optional Go symbol
-// discovery. A Git scan is always a complete snapshot, regardless of opts.Snapshot.
+// discovery. A Git scan is a complete snapshot within the selected paths.
 func SyncRepoWithOptions(s *ecs.Slab, root string, opts Options) (Report, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
@@ -95,6 +104,23 @@ func SyncRepoWithOptions(s *ecs.Slab, root string, opts Options) (Report, error)
 	if err != nil {
 		return Report{}, err
 	}
+	if opts.Paths != nil {
+		if len(opts.Paths) == 0 {
+			return Report{}, errors.New("repobridge: expected at least one selected path")
+		}
+		paths := make([]string, len(opts.Paths))
+		for i, raw := range opts.Paths {
+			paths[i] = strings.TrimSuffix(raw, "/")
+			ok, err := filter(paths[i])
+			if err != nil {
+				return Report{}, err
+			}
+			if !ok {
+				return Report{}, errors.New("repobridge: cannot select an excluded path")
+			}
+		}
+		opts.Paths = paths
+	}
 	cmd := exec.Command("git", "--no-optional-locks", "-c", "core.fsmonitor=false", "ls-files", "--stage", "-z")
 	cmd.Dir = root
 	for _, v := range cmd.Environ() {
@@ -110,6 +136,9 @@ func SyncRepoWithOptions(s *ecs.Slab, root string, opts Options) (Report, error)
 	for _, item := range bytes.Split(index, []byte{0}) {
 		meta, path, ok := strings.Cut(string(item), "\t")
 		if !ok || !(strings.HasPrefix(meta, "100644 ") || strings.HasPrefix(meta, "100755 ")) {
+			continue
+		}
+		if !selected(path, opts.Paths) {
 			continue
 		}
 		include, err := filter(path)

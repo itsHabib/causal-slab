@@ -160,3 +160,41 @@ func TestPersistedBridge(t *testing.T) {
 		t.Fatalf("could not resume: %+v", edit)
 	}
 }
+
+func TestGitScope(t *testing.T) {
+	root := repo(t)
+	s := newSlab(t)
+	pkg := filepath.Join(root, "a b")
+	check(t, os.Mkdir(pkg, 0755))
+	target := filepath.Join(pkg, "rule.go")
+	check(t, os.WriteFile(target, []byte("package a\nfunc Check() bool { return true }\n"), 0600))
+	for _, path := range []string{"extra", "a b-more"} {
+		check(t, os.WriteFile(filepath.Join(root, path), []byte("first"), 0600))
+	}
+	git(t, root, "add", "--", "a b/rule.go", "a b-more", "extra")
+	opts := Options{Paths: []string{"a b/", "extra"}, AutoSymbols: true}
+	r, err := SyncRepoWithOptions(s, root, opts)
+	check(t, err)
+	const sym = "repo:symbol:a%20b/rule.go#Check"
+	const file = "repo:file:a%20b/rule.go"
+	if !slices.Equal(r.Changed, []ecs.Revision{{ID: file, Rev: 1}, {ID: "repo:file:extra", Rev: 1}, {ID: sym, Rev: 1}}) || opts.Paths[0] != "a b/" {
+		t.Fatal(r, opts)
+	}
+	claim(t, s, "tested", sym)
+	claim(t, s, "separate", "repo:file:extra")
+	check(t, os.Remove(target))
+	check(t, os.WriteFile(filepath.Join(root, "extra"), []byte("other"), 0600))
+	r, err = SyncRepoWithOptions(s, root, Options{Paths: []string{"a b"}})
+	check(t, err)
+	if !slices.Equal(r.Changed, []ecs.Revision{{ID: file, Rev: 2}, {ID: sym, Rev: 2}}) || !slices.Equal(r.StaleCone, []string{"tested"}) {
+		t.Fatal(r)
+	}
+	for _, paths := range [][]string{{}, {"../other"}, {".git"}, {"/"}, {""}} {
+		if _, err := SyncRepoWithOptions(s, root, Options{Paths: paths}); err == nil {
+			t.Fatalf("accepted invalid paths %v", paths)
+		}
+	}
+	if _, err := SyncFiles(s, nil, opts); err == nil {
+		t.Fatal("unexpectedly ignored paths")
+	}
+}

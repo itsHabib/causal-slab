@@ -34,6 +34,9 @@ type Options struct {
 	// from func through the end of the declaration, up to 1 MiB per file.
 	// An explicit Symbols entry, even an empty one, overrides discovery.
 	AutoSymbols bool
+	// Paths restricts Git scans to literal relative files or directory trees.
+	// Missing files outside this scope keep their revisions. Nil scans all.
+	Paths []string
 }
 
 // Report contains the exact new revisions, sorted by ID, and all current
@@ -93,6 +96,9 @@ func digest(data []byte) string { return fmt.Sprintf("sha256:%x", sha256.Sum256(
 // SyncFiles ingests a partial map of relative slash paths by default.
 // A nil slice marks a deletion. A non-nil empty slice is a live empty file.
 func SyncFiles(s *ecs.Slab, files map[string][]byte, opts Options) (Report, error) {
+	if opts.Paths != nil {
+		return Report{}, errors.New("repobridge: Paths is only for Git scans")
+	}
 	filter, err := fileFilter("", s.StorePath())
 	if err != nil {
 		return Report{}, err
@@ -117,6 +123,10 @@ func SyncFiles(s *ecs.Slab, files map[string][]byte, opts Options) (Report, erro
 
 // Reconcile against graph facts so that a fresh process can resume a scan.
 func apply(s *ecs.Slab, files map[string]fileObservation, opts Options) (Report, error) {
+	var keys []string
+	for _, path := range opts.Paths {
+		keys = append(keys, quote(path))
+	}
 	updates := make(map[string]string, len(files))
 	refresh := map[string]bool{}
 	var unparsed []string
@@ -154,7 +164,7 @@ func apply(s *ecs.Slab, files map[string]fileObservation, opts Options) (Report,
 		for _, f := range facts {
 			previous[f.ID] = f.Content
 			if path, ok := strings.CutPrefix(f.ID, fileID); ok {
-				if _, present := updates[f.ID]; opts.Snapshot && !present {
+				if _, present := updates[f.ID]; opts.Snapshot && !present && selected(path, keys) {
 					updates[f.ID] = deleted
 				}
 				if value, present := updates[f.ID]; present && value != f.Content {

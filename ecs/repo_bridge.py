@@ -3,7 +3,7 @@
 Use a separate slab per repository. The bridge owns the repo:file:,
 repo:symbol: and test: ID prefixes. Paths and symbol names are visible
 in IDs. Source bytes are hashed locally. Supply only shareable traces because
-an explicit falsification retains its trace verbatim in the negative ledger.
+an explicit falsification retains its trace verbatim in the rejected hypothesis.
 """
 
 from __future__ import annotations
@@ -142,7 +142,14 @@ class _Symbols:
             self.unparsed.append(path)
 
 
-def _apply(mem: ECS, files: dict[str, str], snapshot: bool, symbols: _Symbols) -> dict:
+def _selected(path: str, roots: tuple[str, ...] | None) -> bool:
+    return roots is None or any(path == base or path.startswith(base + "/") for base in roots)
+
+
+def _apply(mem: ECS, files: dict[str, str], snapshot: bool, symbols: _Symbols,
+           roots: tuple[str, ...] | None = None) -> dict:
+    # Match stored IDs in their escaped form, including paths no longer in Git.
+    keys = None if roots is None else tuple(quote(base) for base in roots)
     """Reconcile against graph facts so a fresh process can resume a scan."""
     updates = {_FILE + quote(path): value for path, value in files.items()}
     refresh = set()
@@ -158,7 +165,7 @@ def _apply(mem: ECS, files: dict[str, str], snapshot: bool, symbols: _Symbols) -
         previous = {f.id: f.full_content for f in mem.graph.facts() if f.id.startswith((_FILE, _SYMBOL))}
         for key, value in previous.items():
             if key.startswith(_FILE):
-                if snapshot:
+                if snapshot and _selected(key[len(_FILE):], keys):
                     updates.setdefault(key, _DELETED)
                 if key in updates and updates[key] != value:
                     refresh.add(key[len(_FILE):])
@@ -251,11 +258,23 @@ def _working_digest(root: Path, path: str, inventory: _Symbols) -> str | None:
 
 
 def sync_repo(mem: ECS, root: str | os.PathLike = ".", *, symbols: Symbols | None = None,
-              auto_symbols: bool = False) -> dict:
-    """Scan a Git repository root once. Observe tracked working bytes, including unstaged edits."""
+              auto_symbols: bool = False, paths: list[str] | tuple[str, ...] | None = None) -> dict:
+    """Scan tracked working bytes under literal files or directories, including unstaged edits.
+
+    With paths=None the snapshot covers the whole checkout. Otherwise missing
+    files are treated as deleted only inside the selected paths.
+    """
     root = Path(os.path.abspath(root))
     if root.is_symlink() or (root / ".git").is_symlink() or not (root / ".git").exists():
         raise ValueError("expected a Git working tree root")
+    roots = None
+    if paths is not None:
+        if not isinstance(paths, (list, tuple)) or not paths or not all(isinstance(p, str) for p in paths):
+            raise ValueError("paths must be a non-empty list of relative files or directories")
+        roots = tuple(p.removesuffix("/") for p in paths)
+        for path in roots:
+            if not _include(path, root, mem.store_path):
+                raise ValueError("cannot select an excluded path")
     index = subprocess.run(
         ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "ls-files", "--stage", "-z"],
         cwd=root, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
@@ -268,11 +287,11 @@ def sync_repo(mem: ECS, root: str | os.PathLike = ".", *, symbols: Symbols | Non
         if not item.startswith((b"100644 ", b"100755 ")):
             continue
         path = item.split(b"\t", 1)[1].decode("utf-8")
-        if path not in files and _include(path, root, store):
+        if path not in files and _selected(path, roots) and _include(path, root, store):
             digest = _working_digest(root, path, inventory)
             if digest is not None:
                 files[path] = digest
-    return _apply(mem, files, True, inventory)
+    return _apply(mem, files, True, inventory, roots)
 
 
 def record_test(
