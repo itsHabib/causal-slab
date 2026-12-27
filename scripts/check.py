@@ -29,7 +29,7 @@ def main():
     args = parser.parse_args()
     py = sys.executable
     files = [p.relative_to(ROOT) for p in sorted((ROOT / "context_mmu").glob("*.py"))
-             if p.name not in {"__init__.py", "arena.py"}]
+             if not p.name.startswith("._") and p.name not in {"__init__.py", "arena.py"}]
     run(py, "contracts/lock.py", "verify", "contracts/contract.py", "context_mmu/arena.py",
         *files, "--pin", PIN)
     run("cargo", "fmt", "--all", "--check")
@@ -45,13 +45,15 @@ def main():
         run(py, "-B", "-m", "unittest", "discover", "-s", "bindings/python", "-v")
     for folder in ("bench", "lab", "bindings"):
         for path in sorted((ROOT / folder).rglob("*")):
-            if path.suffix in {".js", ".mjs", ".cjs"}:
+            if not path.name.startswith("._") and path.suffix in {".js", ".mjs", ".cjs"}:
                 run("node", "--check", path.relative_to(ROOT))
     for code in re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", (ROOT / "lab/index.html").read_text(), re.S):
         if code.strip():
             run("node", "--check", "--input-type=module", source=code)
-    os.environ["CONTEXT_MMU_BIN"] = str(ROOT / "target/debug/context-mmu")
-    run("node", "--test", "bindings/node/session.test.mjs", "lab/lab.test.mjs")
+    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
+    binary = target / "debug" / ("context-mmu.exe" if os.name == "nt" else "context-mmu")
+    os.environ["CONTEXT_MMU_BIN"] = str(binary)
+    run("node", "--test", "bindings/node/test_ecs.mjs", "bindings/node/session.test.mjs", "lab/lab.test.mjs")
     run("node", "lab/generate.mjs", "--check")
     run(py, "scripts/build_notebook.py", "--check")
     if args.granite_tokenizer:
@@ -59,10 +61,10 @@ def main():
     ranks = ["--ranks-dir", args.ranks_dir.resolve()] if args.ranks_dir else []
     if ranks:
         run(py, "scripts/verify_bpe.py", *ranks)
-    run(py, "scripts/physics_parity.py", *ranks)
+    run(py, "scripts/physics_parity.py", "--binary", binary, *ranks)
     if args.differential:
-        run(py, "scripts/differential.py")
-        run(py, "scripts/differential.py", "--solver", "auto")
+        run(py, "scripts/differential.py", "--binary", binary)
+        run(py, "scripts/differential.py", "--binary", binary, "--solver", "auto")
     if args.breaker:
         run(py, args.breaker, "scan", "--base", args.base, "--include-untracked")
 
