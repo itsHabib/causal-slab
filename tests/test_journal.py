@@ -395,3 +395,15 @@ os._exit(27)
             self.assertEqual(mem.store_revision, 1)
             mem.derive_claim("ok", "one", depends_on=["f", ("f", 1)])
         self.assertEqual(ECS.open(self.path).graph.get_claim("ok").requires, (("f", 1),))
+
+    def test_mcp_automatic_symbol_handles_partial_edits(self):
+        pin = "repo:symbol:policy.py#allow"
+        one, two, bad = self.rpc(
+            call(1, "slab_pack", files={"policy.py": "def allow(): return True"}, auto_symbols=True,
+                 claims=[dict(id="ok", claim="allowed", depends_on=[pin])]),
+            call(2, "slab_pack", files={"policy.py": "def allow("}, auto_symbols=True),
+            call(3, "slab_pack", auto_symbols=True))
+        self.assertEqual(one["structuredContent"]["fact_revisions"][pin], 1)
+        self.assertEqual(two["structuredContent"]["unparsed"], ["policy.py"])
+        self.assertEqual(two["structuredContent"]["stale_claim_ids"], ["ok"])
+        self.assertTrue(bad["isError"])

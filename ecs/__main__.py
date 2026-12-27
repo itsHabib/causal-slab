@@ -176,6 +176,7 @@ def _mcp_tools() -> list[dict[str, Any]]:
              files={**file_map, "description": "Partial file map. null means deleted. Only hashes are recorded."},
              symbols={"type": "object", "additionalProperties": {"type": "object",
                       "additionalProperties": {"type": "string"}}},
+             auto_symbols={"type": "boolean", "description": "Also track Python declarations in supplied files or Git."},
              sync_repo={"type": "boolean", "description": "Hash the configured Git working tree."},
              tests={"type": "array", "maxItems": 256, "items": receipt},
              invariants=rows(id=node_id, predicate=text), facts=rows(id=node_id, content=text),
@@ -272,14 +273,18 @@ class _MCPSession:
                 raise ValueError("Capsule does not match the current graph")
             return {**cap.to_dict(), "rendered_prompt": cap.to_prompt()}
 
-        if any(k in args for k in ("files", "sync_repo", "symbols", "tests")):
+        report = {}
+        if any(k in args for k in ("files", "sync_repo", "symbols", "tests", "auto_symbols")):
             from .repo_bridge import record_test, sync_files, sync_repo
+            options = dict(symbols=args.get("symbols"), auto_symbols=args.get("auto_symbols", False))
             if args.get("sync_repo"):
                 if not self.repo or "files" in args:
                     raise ValueError("sync_repo requires --repo and cannot be combined with files")
-                sync_repo(mem, self.repo, symbols=args.get("symbols"))
+                report = sync_repo(mem, self.repo, **options)
             elif "files" in args or "symbols" in args:
-                sync_files(mem, args.get("files", {}), symbols=args.get("symbols"))
+                report = sync_files(mem, args.get("files", {}), **options)
+            elif options["auto_symbols"]:
+                raise ValueError("auto_symbols requires files or sync_repo")
             for test in args.get("tests", ()):
                 record_test(mem, **test)
         for item in args.get("invariants", ()):
@@ -311,7 +316,7 @@ class _MCPSession:
             turn = mem.step_prompt(query=query)
         if turn.kv.total_tokens > budget:
             raise ValueError(f"Packed prompt requires {turn.kv.total_tokens} tokens, budget is {budget}")
-        return {"prompt": turn.prompt, "kv": turn.kv.to_dict(), "prefix_hashes": mem._prefix,
+        return {**report, "prompt": turn.prompt, "kv": turn.kv.to_dict(), "prefix_hashes": mem._prefix,
                 "valid_claim_ids": turn.valid_claim_ids, "stale_claim_ids": turn.stale_claim_ids,
                 "ruled_out_ids": turn.ruled_out_ids, "fact_revisions": {f.id: f.rev for f in mem.graph.facts()}}
 

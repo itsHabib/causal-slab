@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from contextlib import ExitStack
+import ast
 import errno
 import hashlib
 import os
@@ -81,20 +82,77 @@ def _report(mem: ECS, changed: list[list]) -> dict:
     }
 
 
-def _apply(mem: ECS, files: dict[str, str], snapshot: bool, symbols: Symbols | None) -> dict:
+_MAX_SOURCE = 1 << 20
+
+
+def _python_digests(raw: bytes) -> dict[str, str]:
+    """Fingerprint declared source spans, including decorators, without importing the module."""
+    text = raw.decode("utf-8-sig")
+    tree = ast.parse(text)
+    lines = text.encode("utf-8").splitlines(keepends=True)
+    result = {}
+
+    def visit(body, prefix=""):
+        for node in body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            name = prefix + node.name
+            if name in result:
+                raise ValueError("Ambiguous definition")
+            first = min([node.lineno, *(d.lineno for d in node.decorator_list)]) - 1
+            end = node.end_lineno - 1
+            result[name] = _digest(b"".join(lines[first:end]) + lines[end][:node.end_col_offset])
+            if isinstance(node, ast.ClassDef):
+                visit(node.body, name + ".")
+
+    visit(tree.body)
+    return result
+
+
+class _Symbols:
+    """Keep only digests once each tracked file has been read."""
+    def __init__(self, symbols: Symbols | None, auto: bool):
+        if symbols is not None and not isinstance(symbols, Mapping):
+            raise ValueError("symbols must be a file-to-symbol map")
+        if type(auto) is not bool:
+            raise ValueError("auto_symbols must be boolean")
+        self.auto = auto
+        self.digests = {}
+        self.unparsed = []
+        for path, members in (symbols or {}).items():
+            if not isinstance(members, Mapping):
+                raise ValueError("symbols require a live file in the same scan")
+            self.digests[path] = {}
+            for name, source in members.items():
+                _check_name(name)
+                self.digests[path][name] = _digest(source)
+
+    def wants(self, path: str) -> bool:
+        return self.auto and path.endswith(".py") and path not in self.digests
+
+    def collect(self, path: str, source: Source):
+        data = source.encode("utf-8") if isinstance(source, str) else source
+        try:
+            if len(data) > _MAX_SOURCE:
+                raise ValueError("Source too large")
+            self.digests[path] = _python_digests(data)
+        except (SyntaxError, ValueError, RecursionError):
+            # A temporarily broken edit must still invalidate previous symbol pins.
+            self.digests[path] = {}
+            self.unparsed.append(path)
+
+
+def _apply(mem: ECS, files: dict[str, str], snapshot: bool, symbols: _Symbols) -> dict:
     """Reconcile against graph facts so a fresh process can resume a scan."""
-    if symbols is not None and not isinstance(symbols, Mapping):
-        raise ValueError("symbols must be a file-to-symbol map")
     updates = {_FILE + quote(path): value for path, value in files.items()}
     refresh = set()
-    for path, members in (symbols or {}).items():
-        if files.get(path, _DELETED) == _DELETED or not isinstance(members, Mapping):
+    for path, members in symbols.digests.items():
+        if files.get(path, _DELETED) == _DELETED:
             raise ValueError("symbols require a live file in the same scan")
         key = quote(path)
         refresh.add(key)
-        for name, source in members.items():
-            _check_name(name)
-            updates[_SYMBOL + key + "#" + quote(name)] = _digest(source)
+        for name, digest in members.items():
+            updates[_SYMBOL + key + "#" + quote(name)] = digest
 
     with mem.transaction():
         previous = {f.id: f.full_content for f in mem.graph.facts() if f.id.startswith((_FILE, _SYMBOL))}
@@ -113,7 +171,10 @@ def _apply(mem: ECS, files: dict[str, str], snapshot: bool, symbols: Symbols | N
         for key, value in sorted(updates.items()):
             if previous.get(key, _DELETED) != value:
                 changed.append([key, mem.observe_fact(key, value).rev])
-        return _report(mem, changed)
+        report = _report(mem, changed)
+        if symbols.unparsed:
+            report["unparsed"] = sorted(symbols.unparsed)
+        return report
 
 
 def sync_files(
@@ -122,12 +183,15 @@ def sync_files(
     *,
     snapshot: bool = False,
     symbols: Symbols | None = None,
+    auto_symbols: bool = False,
 ) -> dict:
     """Sync a partial file map. None deletes a path, empty bytes are a live file.
 
     With snapshot=True, omitted paths are removed too. Each supplied symbol
     map is the complete inventory for that file. Unchanged symbols retain
     their own revisions even when other parts of the same file change.
+    auto_symbols hashes Python functions, classes and methods unless the path
+    has explicit symbols. Check unparsed for syntax errors and size limits.
     """
     if not isinstance(files, Mapping) or type(snapshot) is not bool:
         raise ValueError("expected a file map and boolean snapshot flag")
@@ -137,10 +201,14 @@ def sync_files(
         path: _DELETED if value is None else _digest(value)
         for path, value in files.items() if _include(path, root, store)
     }
-    return _apply(mem, digests, snapshot, symbols)
+    inventory = _Symbols(symbols, auto_symbols)
+    for path in digests:
+        if files[path] is not None and inventory.wants(path):
+            inventory.collect(path, files[path])
+    return _apply(mem, digests, snapshot, inventory)
 
 
-def _working_digest(root: Path, path: str) -> str | None:
+def _working_digest(root: Path, path: str, inventory: _Symbols) -> str | None:
     """Read only regular files with no link in any relative component."""
     parts = path.split("/")
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
@@ -169,6 +237,10 @@ def _working_digest(root: Path, path: str) -> str | None:
                 if not os.path.samestat(info, os.fstat(source.fileno())):
                     raise ValueError("tracked file changed while opening")
                 digest = hashlib.sha256()
+                if inventory.wants(path):
+                    data = source.read(_MAX_SOURCE + 1)
+                    inventory.collect(path, data)
+                    digest.update(data)
                 for chunk in iter(lambda: source.read(128 * 1024), b""):
                     digest.update(chunk)
                 return "sha256:" + digest.hexdigest()
@@ -178,7 +250,8 @@ def _working_digest(root: Path, path: str) -> str | None:
         raise
 
 
-def sync_repo(mem: ECS, root: str | os.PathLike = ".", *, symbols: Symbols | None = None) -> dict:
+def sync_repo(mem: ECS, root: str | os.PathLike = ".", *, symbols: Symbols | None = None,
+              auto_symbols: bool = False) -> dict:
     """Scan a Git repository root once. Observe tracked working bytes, including unstaged edits."""
     root = Path(os.path.abspath(root))
     if root.is_symlink() or (root / ".git").is_symlink() or not (root / ".git").exists():
@@ -189,16 +262,17 @@ def sync_repo(mem: ECS, root: str | os.PathLike = ".", *, symbols: Symbols | Non
         check=True, capture_output=True,
     ).stdout
     files = {}
+    inventory = _Symbols(symbols, auto_symbols)
     store = mem.store_path
     for item in index.split(b"\0"):
         if not item.startswith((b"100644 ", b"100755 ")):
             continue
         path = item.split(b"\t", 1)[1].decode("utf-8")
         if path not in files and _include(path, root, store):
-            digest = _working_digest(root, path)
+            digest = _working_digest(root, path, inventory)
             if digest is not None:
                 files[path] = digest
-    return _apply(mem, files, True, symbols)
+    return _apply(mem, files, True, inventory)
 
 
 def record_test(

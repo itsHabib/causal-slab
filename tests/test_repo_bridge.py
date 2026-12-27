@@ -195,3 +195,55 @@ class RepoBridgeTests(unittest.TestCase):
             source.write_bytes(b"final")
             self.assertEqual(sync_repo(m, root)["changed"], [["repo:file:src/source", 2]])
             self.assertEqual(m.store_revision, 3)
+
+    def test_automatic_declarations_leave_unchanged_siblings_alone(self):
+        root = self.make_repo()
+        path = root / "src/rule.py"
+        original = ("@limit(1)\nasync def size(): return 'π'\n"
+                    "class Page:\n    def size(self): return 0\n")
+        path.write_bytes(original.encode())
+        self.git(root, "add", "src/rule.py")
+        target = "repo:symbol:src/rule.py#size"
+        sibling = "repo:symbol:src/rule.py#Page.size"
+        db = root / "journal.db"
+        with ECS.open(db) as m:
+            m.sync_repo(root, auto_symbols=True)
+            wanted = hashlib.sha256("@limit(1)\nasync def size(): return 'π'".encode()).hexdigest()
+            self.assertEqual(m.graph.get_fact(target).full_content, "sha256:" + wanted)
+            m.derive_claim("one", "function", depends_on=[target])
+            m.derive_claim("two", "caller", depends_on=["one"])
+            m.derive_claim("other", "method", depends_on=[sibling])
+        path.write_bytes(original.replace("@limit(1)", "@limit(2)").encode())
+        with ECS.open(db) as m:
+            report = m.sync_repo(root, auto_symbols=True)
+            self.assertEqual(report, {"changed": [["repo:file:src/rule.py", 2], [target, 2]],
+                                      "stale_cone": ["one", "two"]})
+            self.assertEqual([c.id for c in m.graph.valid_claims()], ["other"])
+            self.assertEqual(m.sync_files({"src/rule.py": path.read_bytes()}, auto_symbols=True)["changed"], [])
+            path.write_bytes(b"def broken(")
+            report = m.sync_repo(root, auto_symbols=True)
+            self.assertEqual(report["unparsed"], ["src/rule.py"])
+            self.assertEqual(m.graph.get_fact(sibling).full_content, "deleted")
+            self.assertIn("other", report["stale_cone"])
+            self.assertNotIn("@limit", m.step_prompt().prompt)
+            path.write_bytes(original.encode())
+            self.assertNotIn("unparsed", m.sync_repo(root, auto_symbols=True))
+            self.assertEqual(m.graph.get_fact(target).rev, 4)
+            self.assertIn("other", m.stale_cone())  # Reappearing is not re-verification.
+
+    def test_unparseable_files_are_observed_and_source_is_never_executed(self):
+        m = self.mem
+        files = {"ok.py": "raise RuntimeError('unreachable')\ndef ok(): pass",
+                 "syntax.py": "def error(", "binary.py": b"\xff", "null.py": b"\0",
+                 "large.py": b" " * (2**20 + 1), "duplicate.py": "def f(): pass\ndef f(): pass",
+                 "other.js": "not Python"}
+        report = m.sync_files(files, auto_symbols=True)
+        self.assertEqual(report["unparsed"], ["binary.py", "duplicate.py", "large.py", "null.py", "syntax.py"])
+        self.assertTrue(m.graph.get_fact("repo:symbol:ok.py#ok"))
+        self.assertEqual(len(m.graph.facts()), len(files) + 1)
+        manual = m.sync_files({"syntax.py": "def error("}, auto_symbols=True,
+                              symbols={"syntax.py": {"error": "definition"}})
+        self.assertNotIn("unparsed", manual)
+        self.assertEqual(manual["changed"], [["repo:symbol:syntax.py#error", 1]])
+        with self.assertRaises(ValueError):
+            m.sync_files({}, auto_symbols="no")
