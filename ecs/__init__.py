@@ -36,6 +36,7 @@ from .native import (
 from .tokenizer import ByteTokenizer, CodeTokenizer, TiktokenBPE, Tokenizer
 from .persistence import InvalidSnapshot, StoreConflict
 from .sdk import ECS, ECSTurnBundle, FactObservationResult, tool
+from .repo_bridge import record_test, sync_files, sync_repo
 
 __version__ = "0.3.0"
 
@@ -64,6 +65,9 @@ __all__ = [
     "ecs_plan_kv_blocks",
     "ecs_stale_cone_bitset",
     "tool",
+    "record_test",
+    "sync_files",
+    "sync_repo",
     "AsyncMipmapPipeline",
     "CallableBackend",
     "ComputeVerificationReceipt",

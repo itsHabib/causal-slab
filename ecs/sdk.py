@@ -323,6 +323,23 @@ class ECS:
                 description=description or None,
             )
 
+    def sync_files(self, files, *, snapshot=False, symbols=None) -> dict:
+        """Observe a file map. Omitted paths are unchanged unless snapshot=True."""
+        from .repo_bridge import sync_files
+        return sync_files(self, files, snapshot=snapshot, symbols=symbols)
+
+    def sync_repo(self, root, *, symbols=None) -> dict:
+        """Scan tracked working files once, including unstaged edits."""
+        from .repo_bridge import sync_repo
+        return sync_repo(self, root, symbols=symbols)
+
+    def record_test(self, name: str, *, passed: bool, trace: str = "", hypothesis_id: str = "",
+                    description: str = "", invariants=None) -> dict:
+        """Record a result. An explicit hypothesis identifies what this failure disproved."""
+        from .repo_bridge import record_test
+        return record_test(self, name, passed=passed, trace=trace, hypothesis_id=hypothesis_id,
+                           description=description, invariants=invariants)
+
     # -- reads / compute ----------------------------------------------------------------
 
     def stale_cone(self) -> tuple[str, ...]:

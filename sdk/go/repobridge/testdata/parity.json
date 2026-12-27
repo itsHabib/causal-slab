@@ -1,0 +1,70 @@
+{
+  "steps": [
+    {
+      "files": {"src/π #.py": "one", "empty": ""},
+      "symbols": {"src/π #.py": {"α#1": "old", "fixed": "stable"}},
+      "expected": {
+        "changed": [
+          ["repo:file:empty", 1],
+          ["repo:file:src/%CF%80%20%23.py", 1],
+          ["repo:symbol:src/%CF%80%20%23.py#%CE%B1%231", 1],
+          ["repo:symbol:src/%CF%80%20%23.py#fixed", 1]
+        ],
+        "stale_cone": []
+      }
+    },
+    {"claim": "base", "depends_on": ["repo:symbol:src/%CF%80%20%23.py#%CE%B1%231"]},
+    {"claim": "child", "depends_on": ["base"]},
+    {"claim": "sibling", "depends_on": ["repo:symbol:src/%CF%80%20%23.py#fixed"]},
+    {"claim": "whole", "depends_on": ["repo:file:src/%CF%80%20%23.py"]},
+    {
+      "files": {"src/π #.py": "two"},
+      "symbols": {"src/π #.py": {"α#1": "change", "fixed": "stable"}},
+      "expected": {
+        "changed": [
+          ["repo:file:src/%CF%80%20%23.py", 2],
+          ["repo:symbol:src/%CF%80%20%23.py#%CE%B1%231", 2]
+        ],
+        "stale_cone": ["base", "whole", "child"]
+      }
+    },
+    {
+      "files": {"src/π #.py": "two"},
+      "expected": {"changed": [], "stale_cone": ["base", "whole", "child"]}
+    },
+    {
+      "test": {
+        "name": "suite/a [2]",
+        "passed": false,
+        "trace": "assert 2 == 3",
+        "hypothesis_id": "hyp:equal",
+        "description": "The counts match",
+        "invariants": {"inv:count": "Preserve the input count"}
+      },
+      "expected": {
+        "changed": [["hyp:equal", 1], ["inv:count", 1], ["test:suite/a%20%5B2%5D", 1]],
+        "stale_cone": ["base", "whole", "child"]
+      }
+    },
+    {
+      "test": {"name": "suite/a [2]", "passed": false, "trace": "assert 2 == 3", "hypothesis_id": "hyp:equal"},
+      "expected": {"changed": [], "stale_cone": ["base", "whole", "child"]}
+    },
+    {"claim": "result", "depends_on": ["test:suite/a%20%5B2%5D"]},
+    {
+      "test": {"name": "suite/a [2]", "passed": true},
+      "expected": {"changed": [["test:suite/a%20%5B2%5D", 2]], "stale_cone": ["base", "result", "whole", "child"]}
+    },
+    {
+      "files": {"empty": null},
+      "expected": {"changed": [["repo:file:empty", 2]], "stale_cone": ["base", "result", "whole", "child"]}
+    }
+  ],
+  "facts": {
+    "repo:file:empty": "deleted",
+    "repo:file:src/%CF%80%20%23.py": "sha256:3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+    "repo:symbol:src/%CF%80%20%23.py#%CE%B1%231": "sha256:12ea12eace7d655f471ce55e34f89b1b77a3d9d05a445ca82877dd2235beaa51",
+    "repo:symbol:src/%CF%80%20%23.py#fixed": "sha256:f379ccb92b9116442dc65bdc35648a85d3786b34779db7f704a901fa07b00cb6",
+    "test:suite/a%20%5B2%5D": "passed"
+  }
+}

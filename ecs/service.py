@@ -1667,11 +1667,13 @@ class ECSCloudService:
             if raw_query:
                 parts.append(f"[QUERY]\n{raw_query}")
             full_prompt = "\n".join(p for p in parts if p)
-            frozen_tokens = mem.slab.frozen_l0_tokens + sum(b.tokens for b in mem.slab._l1)
-
+            from .tokenizer import checked_token_ids, stable_prefix_tokens
             t0_ns = time.perf_counter_ns()
+            frozen = "".join(fenced(b.content) for b in (*mem.slab._l0, *mem.slab._l1))
+            full_ids = checked_token_ids(mem.tokenizer.encode(full_prompt))
+            frozen_tokens = stable_prefix_tokens(mem.tokenizer, frozen, full_ids)
             plan = mem.compute.planner.plan(
-                full_prompt,
+                full_ids,
                 frozen_prefix_tokens=frozen_tokens,
                 remember=remember,
             )
