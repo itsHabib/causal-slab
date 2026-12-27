@@ -7,6 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import shutil
+import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -363,6 +365,10 @@ class _MCPSession:
                 return _rpc_error(rid, -32602, "Expected a known tool name and an arguments object")
             try:
                 data = self._call(name, args)
+            except (OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
+                # Avoid leaking paths, repository output or SQL in the tool response.
+                message = f"Local journal or repository unavailable ({type(exc).__name__})"
+                result = {"content": [{"type": "text", "text": message}], "isError": True}
             except (ValueError, KeyError) as exc:
                 result = {"content": [{"type": "text", "text": str(exc)}], "isError": True}
             else:

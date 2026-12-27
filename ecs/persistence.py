@@ -122,7 +122,7 @@ class Journal:
         self.checksum = checksum
         return data
 
-    def append(self, mem: ECS, *, changed: bool = True) -> None:
+    def append(self, mem: ECS, *, changed: bool = True, before_commit=None) -> None:
         # Encode before the write lock. Slow application work never blocks another writer.
         revision = self.revision + 1
         if changed:
@@ -140,6 +140,8 @@ class Journal:
                                    (self.session, revision, raw, checksum))
                 if write.rowcount != 1:
                     raise InvalidSnapshot("Expected exactly one journal append")
+                if before_commit is not None:
+                    before_commit(db)
                 db.commit()
                 self.revision, self.checksum = revision, checksum
 

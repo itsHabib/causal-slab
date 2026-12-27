@@ -1,9 +1,14 @@
 """Operational checks against local SQLite, independent Python interpreters and real MCP pipes."""
 from __future__ import annotations
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 import asyncio
+import http.client
 import json
+import os
+import queue
+import re
+import threading
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -201,9 +206,10 @@ os._exit(27)
             self.assertEqual(m.store_revision, 1)
             self.assertEqual(m.observe_fact("f", "after").rev, 2)
 
-    def rpc(self, *requests):
+    def rpc(self, *requests, repo=None):
         payload = "\n".join(json.dumps(r) for r in (INIT, *requests)) + "\n"
-        p = subprocess.run([sys.executable, "-B", "-m", "ecs", "mcp", "--db", str(self.path)],
+        opts = ["--repo", str(repo)] if repo else []
+        p = subprocess.run([sys.executable, "-B", "-m", "ecs", "mcp", "--db", str(self.path), *opts],
                            input=payload, text=True, capture_output=True, timeout=15, check=True)
         self.assertEqual(p.stderr, "")
         replies = [json.loads(row)["result"] for row in p.stdout.splitlines()]
@@ -280,3 +286,94 @@ os._exit(27)
         status, result, _ = _call_wsgi(restarted, "POST", path + "/compile", api_key=key)
         self.assertEqual(result["stale_claim_ids"], ["c"])
         self.assertFalse(_call_wsgi(restarted, "GET", "/v1/health")[1]["privacy_architecture"]["ephemeral_ram_only"])
+
+    @contextmanager
+    def http_service(self):
+        # Use a private loopback port, disposable trial key and test database only.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("ECS_")}
+        with subprocess.Popen([sys.executable, "-B", "-m", "ecs", "service", "--db", str(self.path),
+                               "--host", "127.0.0.1", "--port", "0"], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, env=env) as server:
+            try:
+                banner = queue.Queue()
+                threading.Thread(target=lambda: banner.put(server.stdout.readline()), daemon=True).start()
+                line = banner.get(timeout=15)
+                if not line:
+                    self.fail(server.stderr.read())
+                match = re.search(r"http://127\.0\.0\.1:(\d+)", line)
+                self.assertIsNotNone(match, line)
+                self.assertIn("ephemeral_ram_only=False", line)
+
+                def request(endpoint, data=None, key=None, *, status=200, method="POST"):
+                    with closing(http.client.HTTPConnection("127.0.0.1", int(match[1]), timeout=10)) as conn:
+                        headers = {"Content-Type": "application/json"}
+                        if key:
+                            headers["X-API-Key"] = key
+                        conn.request(method, "/v1/" + endpoint, json.dumps(data or {}) if method == "POST" else None,
+                                     headers)
+                        response = conn.getresponse()
+                        result = json.loads(response.read())
+                        self.assertEqual(response.status, status)
+                        return result
+
+                yield request
+            finally:
+                server.kill()  # No shutdown handler, checkpoint or implicit save.
+                server.wait(timeout=10)
+
+    def test_http_crash_recovers_owner_prompt_and_invalidation(self):
+        with self.http_service() as request:
+            health = request("health", method="GET")
+            self.assertTrue(health["privacy_architecture"]["disk_prompt_persistence"])
+            key = request("auth/trial-key")["api_key"]
+            sid = request("slabs", key=key, status=201)["slab_id"]
+            path = "slabs/" + sid + "/"
+            request(path + "ingest", {"facts": [dict(id="rule", content="A")],
+                                      "claims": [dict(id="rule-test", claim="green", depends_on=[["rule", 1]])]},
+                    key)
+            self.assertEqual(request(path + "compile", key=key)["valid_claim_ids"], ["rule-test"])
+        with self.http_service() as request:
+            other = request("auth/trial-key")["api_key"]
+            request(path + "compile", key=other, status=403)
+            self.assertEqual(request(path + "compile", key=key)["valid_claim_ids"], ["rule-test"])
+            request(path + "ingest", {"facts": [dict(id="rule", content="B")]}, key)
+        with self.http_service() as request:
+            result = request(path + "compile", key=key)
+            self.assertEqual(result["stale_claim_ids"], ["rule-test"])
+            self.assertEqual(result["valid_claim_ids"], [])
+
+    def test_http_registration_and_snapshot_are_atomic(self):
+        app = ECSCloudService(db_path=self.path, persist_slabs=True)
+        self.addCleanup(app.close)
+        key = app.meter.issue_trial_key()["api_key"]
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("CREATE TRIGGER no_owner BEFORE INSERT ON http_slabs BEGIN SELECT RAISE(IGNORE); END")
+            status, _, _ = _call_wsgi(app, "POST", "/v1/slabs", api_key=key)
+            self.assertGreaterEqual(status, 400)
+            self.assertEqual(db.execute("SELECT count(*) FROM slab_journal").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM http_slabs").fetchone()[0], 0)
+
+    def test_mcp_repo_sees_unstaged_edits_and_does_not_keep_source(self):
+        root = self.path.parent
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True)
+        source = root / "rule.py"
+        source.write_text("private_sentinel = 15\n")
+        subprocess.run(["git", "add", "rule.py"], cwd=root, env=env, check=True)
+        fid = "repo:file:rule.py"
+        one, = self.rpc(call(1, "slab_pack", sync_repo=True,
+                             claims=[dict(id="built", claim="on disk", depends_on=[fid])]), repo=root)
+        self.assertEqual(one["structuredContent"]["fact_revisions"], {fid: 1})
+        source.write_text("private_sentinel = 16\n")
+        two, = self.rpc(call(2, "slab_pack", sync_repo=True, expected_revision=1), repo=root)
+        self.assertEqual(two["structuredContent"]["fact_revisions"], {fid: 2})
+        self.assertEqual(two["structuredContent"]["stale_claim_ids"], ["built"])
+        self.assertNotIn("private_sentinel", two["structuredContent"]["prompt"])
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM slab_journal WHERE instr(snapshot, 'private_sentinel')").fetchone()[0], 0)
+        # A broken index must not be mistaken for an empty project.
+        (root / ".git" / "index").write_bytes(b"broken")
+        failed, done = self.rpc(call(3, "slab_pack", sync_repo=True), call(4, "slab_pack"), repo=root)
+        self.assertTrue(failed["isError"])
+        self.assertEqual(done["structuredContent"]["fact_revisions"], {fid: 2})
+        self.assertEqual(done["structuredContent"]["store_revision"], 3)

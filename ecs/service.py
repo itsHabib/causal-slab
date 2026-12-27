@@ -608,15 +608,17 @@ class _OwnerIndex:
             db.execute("CREATE INDEX IF NOT EXISTS owner_active ON http_slabs(owner,active,created)")
 
     def register(self, rec: _SlabRecord, limit: int) -> None:
-        with self.store.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            db.execute("INSERT INTO http_slabs(slab_id,owner,tier) VALUES(?,?,?)",
-                       (rec.slab_id, rec.owner_key_sha256, rec.tier))
+        def register_owner(db):
+            inserted = db.execute("INSERT INTO http_slabs(slab_id,owner,tier) VALUES(?,?,?)",
+                                  (rec.slab_id, rec.owner_key_sha256, rec.tier))
+            if inserted.rowcount != 1:
+                raise StoreConflict("Could not register slab owner")
             # Retire the oldest handle across restarts. The journal remains append-only.
             db.execute("""UPDATE http_slabs SET active=0 WHERE created IN (
                 SELECT created FROM http_slabs WHERE owner=? AND active=1
                 ORDER BY created DESC LIMIT -1 OFFSET ?)""", (rec.owner_key_sha256, limit))
-            db.commit()
+        # Never leave a durable session without its HTTP owner, even on crash.
+        rec.ecs._store.append(rec.ecs, before_commit=register_owner)
 
     def tier_for(self, slab_id, key_hash):
         with self.store.connect() as db:
@@ -987,7 +989,6 @@ class ECSCloudService:
             mem = ECS.open(self._owners.store.path, **options)
             if mem.store_revision:
                 raise StoreConflict("Slab ID already in use")
-            mem._store.append(mem)  # Empty sessions must survive a restart too.
         else:
             mem = ECS(**options)
         now_m = time.monotonic()
