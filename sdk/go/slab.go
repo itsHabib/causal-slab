@@ -26,9 +26,11 @@ type liveRecord struct {
 }
 
 // Slab pairs a revision-pinned graph with a page-aligned L0 invariant prefix,
-// L1 fact snapshot and append-only changes. Construct it with NewSlab.
+// L1 fact snapshot and append-only changes. Construct it with NewSlab or Open.
 type Slab struct {
 	*EpistemicGraph
+	store               *slabStore
+	cacheSalt           string
 	budget              int
 	planner             *KVBlockTablePlanner
 	snapshot            string
@@ -47,7 +49,7 @@ func NewSlab(budgetTokens, pageSize int, cacheSalt string) (*Slab, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Slab{EpistemicGraph: NewEpistemicGraph(), budget: budgetTokens, planner: planner}, nil
+	return &Slab{EpistemicGraph: NewEpistemicGraph(), budget: budgetTokens, planner: planner, cacheSalt: cacheSalt}, nil
 }
 
 func (s *Slab) aligned(text string) string {
@@ -97,6 +99,9 @@ func appendFact(b *strings.Builder, f FactNode, previous int) liveRecord {
 // rewrite, or the budget requires an earlier compaction. If the live prompt
 // still does not fit, Pack returns ErrBudgetExceeded without advancing state.
 func (s *Slab) Pack(query string) (PromptBundle, error) {
+	if s.store != nil {
+		return durableWrite(s, func(tx *Slab) (PromptBundle, error) { return tx.Pack(query) })
+	}
 	if !utf8.ValidString(query) {
 		return PromptBundle{}, errors.New("ecs: query is not UTF-8")
 	}
@@ -149,6 +154,7 @@ func (s *Slab) Pack(query string) (PromptBundle, error) {
 	if n > s.budget {
 		return PromptBundle{}, fmt.Errorf("%w: packed prompt needs %d bytes, have %d", ErrBudgetExceeded, n, s.budget)
 	}
+	s.dirty = true
 	s.snapshot, s.delta, s.live = l1, delta, live
 	s.deadBytes, s.cumulativeDeadBytes = dead, tax
 	prompt := l0 + l1 + delta + footer

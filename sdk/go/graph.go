@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/bits"
 	"slices"
 	"strings"
@@ -205,7 +206,13 @@ func (d *PackedDAG) replace(old, c DerivedClaimNode) error {
 // EpistemicGraph stores facts, pinned invariants, falsifications and claims.
 // Its zero value is an empty graph.
 type EpistemicGraph struct {
-	mu         sync.RWMutex
+	mu sync.RWMutex
+	// Set once by Open. Embedded graph writes must use the same journal as Pack.
+	owner *Slab
+	dirty bool // a staged graph or prompt write in Update
+	// Other SDKs also record OPEN and CONFIRMED hypotheses. Their IDs can
+	// be pinned and later ruled out, but don't belong in the negative ledger.
+	pending    map[string]storedHypothesis
 	facts      map[string]FactNode
 	invariants map[string]InvariantNode
 	ruledOut   map[string]RuledOut
@@ -222,7 +229,7 @@ func validNodeID(s string) bool {
 }
 
 func (g *EpistemicGraph) revision(id string) int {
-	return max(g.facts[id].Rev, g.invariants[id].Rev, g.claims[id].Rev, g.ruledOut[id].Rev)
+	return max(g.facts[id].Rev, g.invariants[id].Rev, g.claims[id].Rev, g.ruledOut[id].Rev, g.pending[id].Rev)
 }
 
 // CurrentRevision reports the latest revision, even if the claim is stale.
@@ -238,6 +245,9 @@ func (g *EpistemicGraph) checkID(id string, previous int) error {
 	if !validNodeID(id) {
 		return errors.New("ecs: expected a valid non-empty UTF-8 id")
 	}
+	if previous == math.MaxInt {
+		return fmt.Errorf("ecs: revision overflow for %q", id)
+	}
 	if previous != g.revision(id) {
 		return fmt.Errorf("ecs: node %q has another kind", id)
 	}
@@ -250,7 +260,8 @@ func (g *EpistemicGraph) checkID(id string, previous int) error {
 	return nil
 }
 
-func (g *EpistemicGraph) invalidate(id string) {
+func (g *EpistemicGraph) changed(id string) {
+	g.dirty = true
 	if len(g.dag.children[id]) == 0 {
 		return
 	}
@@ -264,6 +275,9 @@ func (g *EpistemicGraph) invalidate(id string) {
 // ObserveFact advances the revision only when the content changes. Every
 // dependent claim becomes stale in the same atomic write.
 func (g *EpistemicGraph) ObserveFact(id, content string) (FactNode, error) {
+	if g.owner != nil {
+		return durableWrite(g.owner, func(tx *Slab) (FactNode, error) { return tx.ObserveFact(id, content) })
+	}
 	if content == "" || !utf8.ValidString(content) {
 		return FactNode{}, errors.New("ecs: fact needs UTF-8 content")
 	}
@@ -278,12 +292,15 @@ func (g *EpistemicGraph) ObserveFact(id, content string) (FactNode, error) {
 	}
 	f := FactNode{ID: id, Rev: old.Rev + 1, Content: content, SourceHash: digest(content)}
 	g.facts[id] = f
-	g.invalidate(id)
+	g.changed(id)
 	return f, nil
 }
 
 // PinInvariant records a mandatory predicate or revises it in place.
 func (g *EpistemicGraph) PinInvariant(id, predicate string) error {
+	if g.owner != nil {
+		return g.owner.Update(func(tx *Slab) error { return tx.PinInvariant(id, predicate) })
+	}
 	if !validText(predicate) {
 		return errors.New("ecs: invariant needs a predicate")
 	}
@@ -297,19 +314,25 @@ func (g *EpistemicGraph) PinInvariant(id, predicate string) error {
 		return nil
 	}
 	g.invariants[id] = InvariantNode{ID: id, Rev: old.Rev + 1, PredicateDesc: predicate, PinHash: digest(predicate)}
-	g.invalidate(id)
+	g.changed(id)
 	return nil
 }
 
 // RuleOut retains a falsifying trace. Its ID cannot later become a claim.
 // Repeated falsifications advance the revision and retain omitted evidence.
 func (g *EpistemicGraph) RuleOut(id, description, trace string, evidence ...Revision) error {
+	if g.owner != nil {
+		return g.owner.Update(func(tx *Slab) error { return tx.RuleOut(id, description, trace, evidence...) })
+	}
 	if !validText(trace) || !utf8.ValidString(description) || strings.ContainsAny(description, "\r\n") || strings.Contains(description, " | trace=") {
 		return errors.New("ecs: negative memory needs a falsifying trace and single-line UTF-8 description")
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	old := g.ruledOut[id]
+	if h, ok := g.pending[id]; ok {
+		old = h.RuledOut
+	}
 	if err := g.checkID(id, old.Rev); err != nil {
 		return err
 	}
@@ -328,12 +351,17 @@ func (g *EpistemicGraph) RuleOut(id, description, trace string, evidence ...Revi
 		ID: id, Rev: old.Rev + 1, Description: description, FalsifyingTrace: trace,
 		EvidenceRefs: append([]Revision{}, evidence...),
 	}
+	delete(g.pending, id)
+	g.changed(id)
 	return nil
 }
 
 // DeriveClaim adds or re-verifies a claim. Missing, obsolete or stale pins
 // and cycles are rejected before the old claim or its edges are changed.
 func (g *EpistemicGraph) DeriveClaim(id, claim string, refs ...Revision) (DerivedClaimNode, error) {
+	if g.owner != nil {
+		return durableWrite(g.owner, func(tx *Slab) (DerivedClaimNode, error) { return tx.DeriveClaim(id, claim, refs...) })
+	}
 	if !validText(claim) || strings.ContainsAny(claim, "\r\n") || len(refs) == 0 {
 		return DerivedClaimNode{}, errors.New("ecs: claim needs single-line text and dependencies")
 	}
@@ -359,7 +387,7 @@ func (g *EpistemicGraph) DeriveClaim(id, claim string, refs ...Revision) (Derive
 		return DerivedClaimNode{}, err
 	}
 	g.claims[id] = c
-	g.invalidate(id)
+	g.changed(id)
 	return c.clone(), nil
 }
 
