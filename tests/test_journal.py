@@ -323,6 +323,16 @@ os._exit(27)
                 server.kill()  # No shutdown handler, checkpoint or implicit save.
                 server.wait(timeout=10)
 
+    def test_loopback_start_does_not_require_reverse_dns(self):
+        from unittest.mock import patch
+        from ecs.service import create_http_server
+
+        with patch("socket.getfqdn", side_effect=AssertionError("unexpected resolver call")):
+            with create_http_server(lambda *_: (), host="127.0.0.1", port=0) as server:
+                self.assertEqual(server.base_environ["SERVER_NAME"], "127.0.0.1")
+                self.assertGreater(server.server_port, 0)
+                self.assertEqual(server.base_environ["SERVER_PORT"], str(server.server_port))
+
     def test_http_crash_recovers_owner_prompt_and_invalidation(self):
         with self.http_service() as request:
             health = request("health", method="GET")

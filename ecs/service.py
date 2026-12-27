@@ -18,7 +18,7 @@ import math
 import os
 from pathlib import Path
 import secrets
-from socketserver import ThreadingMixIn
+from socketserver import TCPServer, ThreadingMixIn
 import sqlite3
 import threading
 import time
@@ -1842,6 +1842,15 @@ class ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
     daemon_threads = True
     allow_reuse_address = True
     request_socket_timeout: float = 15.0
+
+    def server_bind(self) -> None:
+        # HTTPServer reverse-resolves even a numeric loopback address. A slow
+        # resolver should not prevent an offline local client from starting.
+        if self.server_address[0] != "127.0.0.1":
+            return super().server_bind()
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+        self.setup_environ()
 
     def get_request(self) -> tuple[Any, Any]:
         conn, addr = super().get_request()
