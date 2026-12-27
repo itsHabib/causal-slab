@@ -1,6 +1,6 @@
 // Command agent_handoff_cli debugs a deliberately introduced regression in
-// a disposable Git working tree. Run from sdk/go with a local Go toolchain,
-// Git, cgo and SQLite. Only pass a trusted CLI checkout to --course-root.
+// a disposable Git working tree. Run from sdk/go with a local Go toolchain
+// and Git. Only pass a trusted CLI checkout to --course-root.
 package main
 
 import (

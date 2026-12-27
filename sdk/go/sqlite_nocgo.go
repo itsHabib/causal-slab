@@ -2,4 +2,6 @@
 
 package ecs
 
-func openJournal(string, string) (journal, error) { return nil, ErrStoreUnavailable }
+func openJournal(path, session string) (journal, error) {
+	return openFileJournal(path, session, true)
+}

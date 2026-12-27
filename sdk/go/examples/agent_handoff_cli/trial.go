@@ -30,7 +30,8 @@ var sdk = trial{
 	hypothesis: "Clipping capacity protects saved block hashes from caller edits",
 	assertion:  "partial pages cannot be reused:",
 	files: []string{"go.mod", "kv.go", "kv_test.go", "tokenizer.go", "graph.go", "graph_test.go",
-		"slab.go", "capsule.go", "store.go", "store_snapshot.go", "sqlite_nocgo.go"},
+		"slab.go", "capsule.go", "store.go", "store_snapshot.go", "sqlite_nocgo.go",
+		"journal.go", "journal_unix.go", "journal_windows.go", "journal_other.go"},
 }
 
 var course = trial{

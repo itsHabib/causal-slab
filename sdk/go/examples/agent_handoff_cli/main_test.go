@@ -34,9 +34,6 @@ func must(t *testing.T, err error) {
 func TestFourTurns(t *testing.T) {
 	var out bytes.Buffer
 	err := sdk.run("../..", &out)
-	if errors.Is(err, ecs.ErrStoreUnavailable) {
-		t.Skip("durable handoff requires cgo and SQLite")
-	}
 	must(t, err)
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	want := [][]string{

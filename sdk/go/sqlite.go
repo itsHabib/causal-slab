@@ -16,7 +16,6 @@ import "C"
 import (
 	"errors"
 	"fmt"
-	"os"
 	"time"
 	"unsafe"
 )
@@ -32,22 +31,31 @@ func openJournal(path, session string) (journal, error) {
 	// Pass a filesystem path, never a SQLite URI with connection options.
 	// Use restrictive create permissions where supported. Never open and
 	// close a raw descriptor for an existing DB: that can release SQLite locks.
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-	if err == nil {
-		if err = file.Close(); err != nil {
+	file, err := reserveJournal(path)
+	if err != nil {
+		return nil, err
+	}
+	if file != nil {
+		if err := file.Close(); err != nil {
 			return nil, err
 		}
-	} else if !errors.Is(err, os.ErrExist) {
-		return nil, err
 	}
 	name := C.CString(path)
 	defer C.free(unsafe.Pointer(name))
 	j := &sqliteJournal{session: session}
-	rc := C.sqlite3_open_v2(name, &j.db, C.SQLITE_OPEN_READWRITE|C.SQLITE_OPEN_CREATE|C.SQLITE_OPEN_FULLMUTEX, nil)
+	rc := C.sqlite3_open_v2(name, &j.db, C.SQLITE_OPEN_READWRITE|C.SQLITE_OPEN_FULLMUTEX, nil)
 	if rc != C.SQLITE_OK {
 		return nil, errors.Join(j.failure("open"), j.close())
 	}
 	if err := j.configure(); err != nil {
+		// Let SQLite identify its own databases first. Opening and closing
+		// an extra descriptor on a live database could drop POSIX locks.
+		if C.sqlite3_errcode(j.db) == C.SQLITE_NOTADB {
+			if closeErr := j.close(); closeErr != nil {
+				return nil, errors.Join(err, closeErr)
+			}
+			return openFileJournal(path, session, false)
+		}
 		return nil, errors.Join(err, j.close())
 	}
 	return j, nil

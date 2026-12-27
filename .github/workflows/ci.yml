@@ -75,6 +75,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Exercise the pure Go journal and build a static CLI
+        working-directory: sdk/go
+        env:
+          CGO_ENABLED: "0"
+          GOPROXY: "off"
+        run: |
+          go test -count=1 ./...
+          go build -o "$RUNNER_TEMP/handoff" ./examples/agent_handoff_cli
+          file "$RUNNER_TEMP/handoff" | grep 'statically linked'
       - name: Require all three runtimes and SQLite
         run: |
           node -e "require('node:sqlite')"

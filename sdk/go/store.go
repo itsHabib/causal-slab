@@ -17,7 +17,7 @@ var (
 	ErrStoreClosed      = errors.New("ecs: store closed")
 	ErrStoreOptions     = errors.New("ecs: planner options do not match the journal")
 	ErrStoreCorrupt     = errors.New("ecs: invalid journal")
-	ErrStoreUnavailable = errors.New("ecs: durable storage requires cgo and system SQLite")
+	ErrStoreUnavailable = errors.New("ecs: journal backend unavailable")
 )
 
 type journalHead struct {
@@ -38,7 +38,9 @@ type slabStore struct {
 	extras snapshotExtras
 }
 
-// Open opens or creates the root session in a SQLite WAL file. New sessions
+// Open opens or creates the root session. Static builds use the Go journal.
+// With cgo, new files use SQLite WAL and existing Go journals stay native.
+// Use SQLite to share a file with Python, Node or MCP. New sessions
 // start at revision zero with an 8192-token budget and 64-token pages.
 // Writes are synchronous. Readers see this handle's last committed snapshot
 // until Refresh. Call Close to release the database connection.
@@ -63,7 +65,7 @@ type StoreOptions struct {
 	Tokenizer    DurableTokenizer
 }
 
-// OpenWithOptions can also open a session created with MCP --session.
+// OpenWithOptions selects a session and validates its planner settings.
 func OpenWithOptions(path string, opts StoreOptions) (*Slab, error) {
 	if !validText(path) || strings.ContainsRune(path, 0) || path == ":memory:" {
 		return nil, errors.New("ecs: Open requires a database file path")
