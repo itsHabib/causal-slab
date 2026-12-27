@@ -18,6 +18,8 @@
   "files": [
     "ecs.mjs",
     "tokenizer.mjs",
+    "journal.mjs",
+    "repo.mjs",
     "ecs.d.ts",
     "index.mjs",
     "README.md"

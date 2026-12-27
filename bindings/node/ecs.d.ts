@@ -279,7 +279,39 @@ export interface ComputeVerificationReceipt {
   readonly batchCalls: number;
 }
 
+export declare class InvalidSnapshot extends Error {}
+export declare class StoreConflict extends Error {}
+export type Source = string | Uint8Array;
+export interface ChangeReport {
+  changed: [string, number][];
+  stale_cone: string[];
+}
+export interface TestReceipt {
+  passed: boolean;
+  trace?: string;
+  hypothesisId?: string;
+  description?: string;
+  invariants?: Record<string, string>;
+}
 export declare class ECS {
+  /** Node 22.13+ with node:sqlite. Use the provided tx handle in a transaction. */
+  static open(path: string, options?: {
+    sessionId?: string;
+    budgetTokens?: number;
+    pageSize?: number;
+    cacheSalt?: string;
+    tokenizer?: Tokenizer & { readonly id: string };
+  }): ECS;
+  readonly storeRevision: number;
+  readonly storePath: string | null;
+  refresh(): number;
+  close(): void;
+  transaction<T>(fn: (tx: ECS) => T): T;
+  syncFiles(files: Record<string, Source | null>, options?: {
+    snapshot?: boolean;
+    symbols?: Record<string, Record<string, Source>>;
+  }): ChangeReport;
+  recordTest(name: string, receipt: TestReceipt): ChangeReport;
   constructor(opts?: {
     sessionId?: string;
     budgetTokens?: number;

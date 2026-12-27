@@ -404,3 +404,119 @@ test('a rejected model encoding can be retried without duplicating staged writes
   assert.equal(turn.deadTokens, 0);
   assert.equal(turn.cachedTokens, 0);
 });
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { InvalidSnapshot, StoreConflict } from './ecs.mjs';
+
+const hasSQLite = (() => {
+  try { return !!createRequire(import.meta.url)('node:sqlite').DatabaseSync; }
+  catch { return false; }
+})();
+
+function tempDB(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'slab-js-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return join(dir, 'state.db');
+}
+
+test('same UTF-8 files, symbols, tombstones and test receipts as Go and Python', () => {
+  const path = new URL('../../sdk/go/repobridge/testdata/parity.json', import.meta.url);
+  const fixture = JSON.parse(readFileSync(path, 'utf8'));
+  const m = new ECS();
+  for (const { files, symbols, claim, depends_on, test, expected } of fixture.steps) {
+    if (claim) m.deriveClaim(claim, claim, { dependsOn: depends_on });
+    else if (test) assert.deepEqual(m.recordTest(test.name, { ...test, hypothesisId: test.hypothesis_id }), expected);
+    else assert.deepEqual(m.syncFiles(files, { symbols }), expected);
+  }
+  for (const [id, content] of Object.entries(fixture.facts)) assert.equal(m.graph.getFact(id).content, content);
+  assert.throws(() => m.syncFiles({ '../x': '' }), /relative/);
+  assert.throws(() => m.recordTest('bad', { passed: true, invariants: { first: 'OK', whole: 'collision' } }));
+  assert.equal(m.graph.currentRevision('first'), null);
+  assert.equal(m.graph.getHypothesis('hyp:equal').rev, 1);
+  assert.deepEqual(m.syncFiles({ '._x': 'ignore', 'local.db-wal': 'ignore' }).changed, []);
+});
+
+test('durable batches resume staged data and exactly reusable full blocks', { skip: !hasSQLite }, t => {
+  const path = tempDB(t);
+  const a = ECS.open(path, { pageSize: 8, cacheSalt: 'team' });
+  a.transaction(tx => {
+    tx.syncFiles({ 'service.ts': 'one' });
+    tx.deriveClaim('top', 'builds', { dependsOn: ['repo:file:service.ts'] });
+    tx.deriveClaim('down', 'ships', { dependsOn: ['top'] });
+    tx.recordTest('run', { passed: false, hypothesisId: 'A', trace: 'failed', invariants: { safe: 'do not leak' } });
+  });
+  assert.equal(a.storeRevision, 1);
+  a.syncFiles({ 'service.ts': 'one' });
+  assert.equal(a.storeRevision, 1);
+  a.close();
+  assert.throws(() => a.stepPrompt(), /Closed/);
+  const b = ECS.open(path);
+  assert.equal(b.storePath, path);
+  const result = b.stepPrompt({ query: 'inspect' });
+  assert.ok(result.blockHashes.length > 0);
+  assert.equal(result.kv.reused, 0);
+  assert.equal(b.storeRevision, 2);
+  assert.match(result.prompt, /@r1/);
+  assert.equal(result.ruledOut[0].id, 'A');
+  b.close();
+  const c = ECS.open(path);
+  assert.equal(c.stepPrompt({ query: 'inspect' }).kv.reused, result.blockHashes.length);
+  assert.deepEqual(c.syncFiles({ 'service.ts': 'two' }).stale_cone, ['top', 'down']);
+  c.close();
+  const d = ECS.open(path);
+  assert.deepEqual(d.staleCone(), ['top', 'down']);
+  assert.equal(d.graph.getInvariant('safe').rev, 1);
+  assert.equal(d.graph.getFact('repo:file:service.ts').rev, 2);
+  assert.throws(() => ECS.open(path, { pageSize: 16 }), /pageSize/);
+  assert.throws(() => ECS.open(path, { tokenizer: new ByteTokenizer() }), /Tokenizer/);
+  d.close();
+});
+
+test('losing writer, asynchronous verifier and failed batch cannot leak changes', { skip: !hasSQLite }, async t => {
+  const path = tempDB(t);
+  const a = ECS.open(path);
+  const b = ECS.open(path);
+  a.observeFact('f', 'first');
+  assert.throws(() => b.observeFact('f', 'other'), StoreConflict);
+  assert.equal(b.graph.currentRevision('f'), null);
+  assert.equal(b.refresh(), 1);
+  assert.throws(() => b.transaction(tx => {
+    tx.observeFact('partial', 'uncommitted');
+    tx.deriveClaim('c', 'wrong', { dependsOn: [['f', 2]] });
+  }), /stale dependency/);
+  assert.equal(b.graph.currentRevision('partial'), null);
+  b.deriveClaim('c', 'right', { dependsOn: ['f'] });
+  b.observeFact('f', 'second');
+  await assert.rejects(b.reverifyStaleAsync(async () => {
+    a.refresh();
+    a.observeFact('f', 'third');
+    return [true];
+  }), StoreConflict);
+  assert.deepEqual(b.staleCone(), ['c']);
+  assert.equal(b.graph.getFact('f').content, 'second');
+  assert.equal(b.refresh(), 4);
+  await b.reverifyStaleAsync(async () => [true]);
+  assert.equal(a.refresh(), 5);
+  assert.deepEqual(a.staleCone(), []);
+  assert.equal(a.graph.getClaim('c').requires[0][1], 3);
+  a.close();
+  b.close();
+});
+
+test('corrupt journal never skips the head or publishes a speculative edit', { skip: !hasSQLite }, t => {
+  const path = tempDB(t);
+  const m = ECS.open(path);
+  m.observeFact('x', 'first');
+  const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+  const db = new DatabaseSync(path);
+  db.exec("UPDATE slab_journal SET snapshot='broken'");
+  db.close();
+  assert.throws(() => m.observeFact('x', 'second'), InvalidSnapshot);
+  assert.equal(m.graph.getFact('x').content, 'first');
+  assert.throws(() => m.refresh(), InvalidSnapshot);
+  assert.throws(() => ECS.open(path), InvalidSnapshot);
+  m.close();
+});

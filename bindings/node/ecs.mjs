@@ -4,6 +4,9 @@
 // invalidation and negative memory, an append-only prefix-stable slab, a
 // chained-hash KV block planner, a handover capsule compiler and provider
 // payload adapters. Signed handover counts retain their UTF-8 byte format.
+import { openStore, refresh, transaction } from './journal.mjs';
+export { InvalidSnapshot, StoreConflict } from './journal.mjs';
+import { syncFiles, recordTest } from './repo.mjs';
 import { createHash } from 'node:crypto';
 import { CodeTokenizer, checkedTokenIds } from './tokenizer.mjs';
 export { ByteTokenizer, CodeTokenizer } from './tokenizer.mjs';
@@ -314,15 +317,18 @@ export class EpistemicGraph {
         if (stale.has(depId)) indegree.set(c.id, indegree.get(c.id) + 1);
       }
     }
-    const ready = [...indegree].filter(([, d]) => d === 0).map(([id]) => id).sort();
+    let ready = [...indegree].filter(([, d]) => d === 0).map(([id]) => id);
     const out = [];
     while (ready.length) {
-      const id = ready.shift();
-      out.push(id);
-      for (const child of [...(this._dependents.get(id) ?? [])].sort()) {
-        if (!stale.has(child)) continue;
-        indegree.set(child, indegree.get(child) - 1);
-        if (indegree.get(child) === 0) { ready.push(child); ready.sort(); }
+      const wave = ready.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+      ready = [];
+      for (const id of wave) {
+        out.push(id);
+        for (const child of this._dependents.get(id) ?? []) {
+          if (!stale.has(child)) continue;
+          indegree.set(child, indegree.get(child) - 1);
+          if (indegree.get(child) === 0) ready.push(child);
+        }
       }
     }
     return out;
@@ -502,7 +508,9 @@ export class PrefixStableSlab {
     const l1 = this._l1Text();
     const frozenPrefix = this._l0 + l1;
     const tailText = this._tail.map(r => r.text).join('');
-    const turnBlock = turnText ? `[turn ${this._turnIndex}]\n${turnText}\n` : '';
+    // Turn numbers belong in the receipt. Encoding them before the query
+    // would invalidate every block after the same repeated request.
+    const turnBlock = turnText ? `[turn]\n${turnText}\n` : '';
     const deltaTail = tailText + turnBlock;
     const renderedPrompt = frozenPrefix + deltaTail;
     const tokens = Uint32Array.from(checkedTokenIds(this.tokenizer.encode(renderedPrompt)));
@@ -687,6 +695,21 @@ export class ECS {
     this.planner = new KVBlockTablePlanner({ pageSize, cacheSalt, tokenizer });
   }
 
+  static open(path, options) { return openStore(this, path, options); }
+  get storeRevision() { return this._store?.revision ?? 0; }
+  get storePath() { return this._store?.path ?? this._journalPath ?? null; }
+  refresh() { return refresh(this); }
+  close() {
+    if (this._busy) throw new Error('Transaction in progress');
+    if (this._store?.db) {
+      this._store.db.close();
+      this._store.db = null;
+    }
+  }
+  transaction(fn) { return transaction(this, fn); }
+  syncFiles(files, options) { return syncFiles(this, files, options); }
+  recordTest(name, receipt) { return recordTest(this, name, receipt); }
+
   _resolveRefs(refs) {
     return refs.map(ref => {
       if (Array.isArray(ref)) return ref;
@@ -696,9 +719,13 @@ export class ECS {
     });
   }
 
-  pinInvariant(id, predicateDesc, opts) { return this.graph.pinInvariant(id, predicateDesc, opts); }
+  pinInvariant(id, predicateDesc, opts) {
+    if (this._store) return this.transaction(tx => tx.pinInvariant(...arguments));
+    return this.graph.pinInvariant(id, predicateDesc, opts);
+  }
 
   observeFact(id, content, { summary, tags } = {}) {
+    if (this._store) return this.transaction(tx => tx.observeFact(...arguments));
     const before = this.graph.currentRevision(id);
     const receipt = this.graph.upsertFact(id, content, { summary, tags });
     const rev = this.graph.currentRevision(id);
@@ -708,19 +735,23 @@ export class ECS {
   }
 
   deriveClaim(id, claim, { dependsOn, confidence = 1 } = {}) {
+    if (this._store) return this.transaction(tx => tx.deriveClaim(...arguments));
     if (!Array.isArray(dependsOn) || !dependsOn.length) throw new TypeError('dependsOn must list at least one dependency');
     return this.graph.addClaim(id, claim, this._resolveRefs(dependsOn), { confidence });
   }
 
   proposeHypothesis(id, description, { evidence = [] } = {}) {
+    if (this._store) return this.transaction(tx => tx.proposeHypothesis(...arguments));
     return this.graph.proposeHypothesis(id, description, { evidence: this._resolveRefs(evidence) });
   }
 
   confirmHypothesis(id, { evidence = [] } = {}) {
+    if (this._store) return this.transaction(tx => tx.confirmHypothesis(...arguments));
     return this.graph.confirmHypothesis(id, { evidence: this._resolveRefs(evidence) });
   }
 
   ruleOut(id, { falsifyingTrace, description, evidence = [] } = {}) {
+    if (this._store) return this.transaction(tx => tx.ruleOut(...arguments));
     return this.graph.ruleOut(id, { falsifyingTrace, description, evidence: this._resolveRefs(evidence) });
   }
 
@@ -745,6 +776,7 @@ export class ECS {
   }
 
   stepPrompt({ query = '', includeEpistemicFooter = true } = {}) {
+    if (this._store) return this.transaction(tx => tx.stepPrompt(...arguments));
     const parts = [];
     if (includeEpistemicFooter) parts.push(this._footer());
     if (query) parts.push(`[QUERY]\n${query}`);
@@ -842,6 +874,7 @@ export class ECS {
    * verifierFn(sharedPrefix, suffixes) -> Array<boolean | [boolean, string]>.
    */
   reverifyStale(verifierFn) {
+    if (this._store) return this.transaction(tx => tx.reverifyStale(...arguments));
     if (typeof verifierFn !== 'function') throw new TypeError('reverifyStale needs a verifierFn(sharedPrefix, suffixes)');
     const { cone, report } = this._startReport();
     let remaining = cone;
@@ -863,6 +896,7 @@ export class ECS {
   }
 
   async reverifyStaleAsync(verifierFn) {
+    if (this._store) return this.transaction(tx => tx.reverifyStaleAsync(...arguments));
     if (typeof verifierFn !== 'function') throw new TypeError('reverifyStaleAsync needs a verifierFn(sharedPrefix, suffixes)');
     const { cone, report } = this._startReport();
     let remaining = cone;
