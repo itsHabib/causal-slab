@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import json
 from pathlib import Path
 import re
 import struct
@@ -412,6 +413,8 @@ class CliAndHygieneTests(unittest.TestCase):
 
     def test_pep517_wheel_and_sdist_build_with_and_without_c_compiler(self):
         import os
+        import subprocess
+        import sys
         import tempfile
         import zipfile
         import _pep517_backend
@@ -433,10 +436,22 @@ class CliAndHygieneTests(unittest.TestCase):
             self.assertIn("py3-none-any.whl", pure_whl)
             with zipfile.ZipFile(Path(tmp) / pure_whl) as zf:
                 names = set(zf.namelist())
-                self.assertIn("ecs/__init__.py", names)
-                self.assertIn("ecs/_native_ecs.c", names)
-                self.assertIn("context_mmu/__init__.py", names)
+                self.assertTrue({"ecs/__init__.py", "ecs/__main__.py", "ecs/cluster.py", "ecs/_native_ecs.c",
+                                 "context_mmu/__init__.py", "causal_slab/__init__.py"} <= names)
                 self.assertFalse(any(n.endswith((".dylib", ".so")) for n in names))
+                info = "causal_slab-0.2.0.dist-info/"
+                self.assertIn(b"Version: 0.2.0\n", zf.read(info + "METADATA"))
+                self.assertIn(b"ecs = ecs.__main__:main", zf.read(info + "entry_points.txt"))
+            # Import from the wheel itself, isolated from the checkout and site packages.
+            smoke = subprocess.run(
+                [sys.executable, "-I", "-S", "-B", "-c",
+                 "import sys; sys.path.insert(0, sys.argv[1]); import causal_slab, ecs; "
+                 "assert ecs.__version__ == causal_slab.__version__ == '0.2.0'; "
+                 "from ecs.__main__ import main; sys.exit(main(['mcp','--self-test']))",
+                 str(Path(tmp) / pure_whl)],
+                cwd=tmp, capture_output=True, check=True, timeout=15,
+            )
+            self.assertTrue(json.loads(smoke.stdout)["ok"])
 
             # 2. Default build (includes compiled libecs_native when C compiler works)
             nat_whl = _pep517_backend.build_wheel(tmp)

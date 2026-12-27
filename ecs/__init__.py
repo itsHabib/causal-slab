@@ -6,6 +6,7 @@ batched re-verification. ``import context_mmu`` keeps working unchanged.
 """
 
 from .adapters import to_anthropic_messages, to_gemini_contents, to_openai_messages, to_vllm_granite_request
+from .cluster import InvalidationGossip, PrefixAffinityRouter, ShardReplica, StaleClaimError, StaleEpochError
 from .compute import (
     DEFAULT_MODEL,
     AsyncMipmapPipeline,
@@ -34,7 +35,7 @@ from .native import (
 )
 from .sdk import ECS, ECSTurnBundle, FactObservationResult, tool
 
-__version__ = "1.0.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "DEFAULT_KERNEL",
@@ -42,6 +43,11 @@ __all__ = [
     "ECS",
     "ECSTurnBundle",
     "FactObservationResult",
+    "InvalidationGossip",
+    "PrefixAffinityRouter",
+    "ShardReplica",
+    "StaleClaimError",
+    "StaleEpochError",
     "NativeECSKernel",
     "NativeKVPlanResult",
     "PackedBitsetDAG",

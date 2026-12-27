@@ -1,3 +1,12 @@
+# Causal Slab changes
+
+## Causal Slab 0.2.0
+
+- Added the standard-library [Go SDK](sdk/go/) with revision-pinned claims, packed stale sets, verification waves, signed handovers and a context-aware HTTP client.
+- Added Python and Go prefix routing with load limits and single-writer snapshot replication with cumulative invalidations and epoch fences. The [eight-worker benchmark](bench/distributed_multigpu_cluster_bench.py) models per-worker KV residency in memory.
+- `python3 -m ecs mcp` now serves four local ECS tools over stdio with no optional dependencies. The read-only `select_context` server remains available via [its original entry point](bindings/mcp/README.md).
+- Aligned Python distribution metadata and `ecs.__version__` with the Causal Slab version. The following history uses ContextMMU's original version numbers.
+
 # ContextMMU changes
 
 ## Unreleased

@@ -11,6 +11,7 @@ import unittest
 
 from bench.distributed_cloud_swarm import grade_wave3_output, measure_pure_c_17node_swarm_ns
 from ecs.__main__ import main as cli_main
+from tests._wsgi import wsgi_transport
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -57,6 +58,9 @@ class SwarmSkillsCliAndLabTests(unittest.TestCase):
         demo_json = json.loads(self._run_cli("demo", "--json"))
         self.assertEqual(demo_json["stale_claims"], 8)
         self.assertEqual(demo_json["total_claims"], 28)
+        self.assertEqual(demo_json["reverified_claims"], 0)
+        self.assertEqual(demo_json["withheld_claims"], 8)
+        self.assertEqual(demo_json["batch_calls"], 1)
 
         # Recorded live cloud swarm replay (human & JSON)
         replay_human = self._run_cli("swarm-replay")
@@ -70,8 +74,9 @@ class SwarmSkillsCliAndLabTests(unittest.TestCase):
         self.assertGreater(replay_json["total_token_reduction_pct"], 70.0)
         self.assertLessEqual(replay_json["total_experiment_metered_openai_usd"], 1.20)
 
-        # Live offline HTTP 8-agent rehearsal against ephemeral ECSCloudService
-        rehearsal_json = json.loads(self._run_cli("swarm-replay", "--live-rehearsal", "--json"))
+        # Exercise the real service through WSGI, with optional live HTTP.
+        with wsgi_transport():
+            rehearsal_json = json.loads(self._run_cli("swarm-replay", "--live-rehearsal", "--json"))
         self.assertEqual(rehearsal_json["mode"], "local_http_rehearsal_no_cloud_llm")
         self.assertEqual(rehearsal_json["handover_capsules_verified"], 3)
         self.assertIn("c:pool_exhaustion", rehearsal_json["stale_cone_quarantined"])

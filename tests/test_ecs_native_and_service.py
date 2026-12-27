@@ -31,16 +31,14 @@ from ecs.native import (
     graph_stale_cone_and_waves,
 )
 from ecs.service import ECSCloudService, create_http_server
+from tests._wsgi import wsgi_transport
 
 ROOT = Path(__file__).resolve().parents[1]
 PARITY_VECTOR = "a73a3823d1df40de8f94087087da56d04f60c5d47a429294bcb8378ffa0a0693"
 
 if not DEFAULT_KERNEL.active:
-    try:
-        compile_native_library()
-        DEFAULT_KERNEL.__init__()
-    except (OSError, Exception):
-        pass
+    compile_native_library()
+    DEFAULT_KERNEL.__init__()
 
 
 def _call_wsgi(
@@ -451,7 +449,8 @@ class ECSCloudServiceTests(unittest.TestCase):
         self.assertEqual(st403, 403)
         self.assertEqual(err403["error"], "slab_access_denied")
 
-    def test_pro_tier_live_http_server_end_to_end(self):
+    @wsgi_transport()
+    def test_pro_tier_http_end_to_end(self):
         pro_key = self.svc.meter.issue_paid_key("pro")["api_key"]
         srv = create_http_server(self.svc, host="127.0.0.1", port=0)
         port = srv.server_port

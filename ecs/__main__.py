@@ -42,7 +42,13 @@ def demo(args: argparse.Namespace) -> int:
     t1 = mem.step_prompt(query="turn 1")
     total = len(mem.graph.claims())
     cone = mem.stale_cone()
-    v = mem.reverify_stale(verifier_fn=lambda prefix, suffixes: [True] * len(suffixes))
+    # The first wave tests handler_0's old v1 route against its new body.
+    # A failed check prevents all dependent claims from being re-certified.
+    def check_route(prefix, suffixes):
+        has_v1 = "FACT fact:0@r2: def handler_0(req):\n    return route(req, version=1)" in prefix
+        return [has_v1 and "handler_0 routes v1 requests" in prompt for prompt in suffixes]
+
+    v = mem.reverify_stale(verifier_fn=check_route)
     cap = mem.handover(next_action="run the router tests", expected_signal="all pass", falsifies_if="any v2 route fails")
     if getattr(args, "json", False):
         print(
@@ -55,6 +61,7 @@ def demo(args: argparse.Namespace) -> int:
                     "stale_claims": len(cone),
                     "total_claims": total,
                     "reverified_claims": len(v.verified),
+                    "withheld_claims": len(v.falsified),
                     "batch_calls": v.batch_calls,
                     "waves": [len(w) for w in v.waves],
                     "capsule_hash": cap.capsule_hash,
@@ -74,8 +81,8 @@ def demo(args: argparse.Namespace) -> int:
         f"{total - len(cone)} untouched"
     )
     print(
-        f"re-verified {len(v.verified)} claims in {v.batch_calls} shared-prefix batches "
-        f"(waves {[len(w) for w in v.waves]}); naive re-check would be {total} calls"
+        f"handler_0 now routes v2. Withheld {len(v.falsified)} claims after "
+        f"{v.batch_calls} batch of {len(v.waves[0])} checks. Downstream claims stay stale."
     )
     print(
         f"handover capsule {cap.capsule_hash[:12]}: {cap.total_tokens}/{cap.budget_tokens} tokens, "
@@ -127,10 +134,271 @@ def handover_demo(_: argparse.Namespace) -> int:
     return 0
 
 
-def mcp(_: argparse.Namespace) -> int:
-    from context_mmu.mcp_server import main as mcp_main  # needs the optional `mcp` extra
+# One private, in-memory slab per stdio connection. No client registration,
+# source lookup, network access or optional Python packages are involved.
+_MCP_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+_MAX_LINE = 1 << 20
 
-    return mcp_main() or 0
+
+def _mcp_tools() -> list[dict[str, Any]]:
+    text = {"type": "string", "minLength": 1}
+    node_id = {**text, "maxLength": 256}
+    budget = {"type": "integer", "minimum": 1, "maximum": 262144}
+    dependency = {"oneOf": [
+        node_id,
+        {"type": "array", "prefixItems": [node_id, {"type": "integer", "minimum": 1}],
+         "minItems": 2, "maxItems": 2},
+    ], "description": "A node ID or [ID, revision] pair. Pin the revision you read."}
+
+    def rows(**fields):
+        return {"type": "array", "maxItems": 256, "items": {
+            "type": "object", "properties": fields, "required": list(fields), "additionalProperties": False,
+        }}
+
+    def tool(name, description, required=(), **fields):
+        return {"name": name, "description": description, "inputSchema": {
+            "type": "object", "properties": fields, "required": list(required), "additionalProperties": False,
+        }}
+
+    return [
+        tool("slab_pack", "Add observations and claims to this session. Pack a prompt with a UTF-8 byte budget.",
+             invariants=rows(id=node_id, predicate=text), facts=rows(id=node_id, content=text),
+             claims=rows(id=node_id, claim=text, depends_on={
+                 "type": "array", "items": dependency, "minItems": 1, "maxItems": 256,
+             }), query={"type": "string"}, budget_tokens=budget),
+        tool("belief_invalidate", "Replace a fact and return every stale claim in dependency order.",
+             ("fact_id", "content"), fact_id=node_id, content=text, expected_rev={"type": "integer", "minimum": 1}),
+        tool("handover_capsule", "Record falsified hypotheses and compile a capsule without stale claims.",
+             ruled_out=rows(id=node_id, description=text, falsifying_trace=text), budget_tokens=budget,
+             next_action=text, expected_signal=text, falsifies_if=text),
+        tool("prefix_route", "Choose a worker for the last packed L0/L1 prefix or supplied full block digests.",
+             ("workers",), workers={"type": "array", "items": node_id, "minItems": 1, "maxItems": 256},
+             loads={"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+             prefix_hashes={"type": "array", "items": {"type": "string", "minLength": 64, "maxLength": 64}}),
+    ]
+
+
+def _check_input(value: Any, schema: dict[str, Any], field: str = "arguments") -> None:
+    """Validate just the shapes advertised by these four tools, before mutation."""
+    if "oneOf" in schema:  # A dependency is either a string ID or a revision pin.
+        schema = schema["oneOf"][int(isinstance(value, list))]
+    kind = schema["type"]
+    if type(value) is not {"string": str, "integer": int, "array": list, "object": dict}[kind]:
+        raise ValueError(f"{field} must be a JSON {kind}")
+    if kind == "object":
+        for key in schema.get("required", ()):
+            if key not in value:
+                raise ValueError(f"{field}.{key} is required")
+        for key, item in value.items():
+            child = schema.get("properties", {}).get(key, schema["additionalProperties"])
+            if not child:
+                raise ValueError(f"Unknown field {field}.{key}")
+            _check_input(item, child, f"{field}.{key}")
+    elif kind == "array":
+        if not schema.get("minItems", 0) <= len(value) <= schema.get("maxItems", _MAX_LINE):
+            raise ValueError(f"Invalid number of entries in {field}")
+        for i, item in enumerate(value):
+            child = schema["prefixItems"][i] if "prefixItems" in schema else schema["items"]
+            _check_input(item, child, f"{field}[{i}]")
+    elif kind == "string":
+        value.encode("utf-8")
+        if len(value.strip()) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", _MAX_LINE):
+            raise ValueError(f"Invalid length for {field}")
+    elif value < schema["minimum"] or value > schema.get("maximum", 2**63 - 1):
+        raise ValueError(f"{field} is out of range")
+
+
+class _MCPSession:
+    def __init__(self) -> None:
+        self.version: str | None = None
+        self.tools = {tool["name"]: tool for tool in _mcp_tools()}
+        self.mem = ECS(session_id="mcp")
+        self.prefix: tuple[str, ...] | None = None
+
+    def _execute(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        from copy import copy
+        from . import stale_waves
+        from .cluster import PrefixAffinityRouter
+
+        mem = self.mem
+        if name == "prefix_route":
+            hashes = args.get("prefix_hashes", self.prefix)
+            if hashes is None:
+                raise ValueError("Call slab_pack first or supply prefix_hashes")
+            worker = PrefixAffinityRouter(args["workers"]).route(hashes, loads=args.get("loads"))
+            return {"worker": worker, "prefix_blocks": len(hashes)}
+
+        if name == "belief_invalidate":
+            fact = mem.graph.get_fact(args["fact_id"])
+            if fact is None:
+                raise ValueError("Unknown fact. Add it with slab_pack first.")
+            if args.get("expected_rev", fact.rev) != fact.rev:
+                raise ValueError(f"Revision mismatch. Current revision is {fact.rev}")
+            change = mem.observe_fact(fact.id, args["content"])
+            return {"fact_id": fact.id, "rev": change.rev, "changed": change.changed,
+                    "invalidated_claim_ids": change.receipt.invalidated_claim_ids,
+                    "stale_cone": mem.stale_cone(), "waves": stale_waves(mem.graph)}
+
+        budget = args.get("budget_tokens", mem.budget_tokens)
+        if name == "handover_capsule":
+            for item in args.get("ruled_out", ()):
+                mem.rule_out(item["id"], item["description"], falsifying_trace=item["falsifying_trace"])
+            cap = mem.handover(budget_tokens=budget, next_action=args.get("next_action"),
+                               expected_signal=args.get("expected_signal", "passes check"),
+                               falsifies_if=args.get("falsifies_if", "fails check"))
+            if not cap.verify_against(mem.graph):
+                raise ValueError("Capsule does not match the current graph")
+            return {**cap.to_dict(), "rendered_prompt": cap.to_prompt()}
+
+        # The SDK stores invariant X in slab record "inv:X", even though
+        # its graph ID is X. Neither write order may shadow that record.
+        for item in args.get("invariants", ()):
+            if mem.graph.get_fact("inv:" + item["id"]) is not None:
+                raise ValueError("Invariant would overwrite an existing fact in the slab")
+            mem.pin_invariant(item["id"], item["predicate"])
+        for item in args.get("facts", ()):
+            fid = item["id"]
+            if fid.startswith("inv:") and mem.graph.get_invariant(fid[4:]) is not None:
+                raise ValueError("Fact would overwrite an existing invariant in the slab")
+            mem.observe_fact(fid, item["content"])
+        for item in args.get("claims", ()):
+            mem.derive_claim(item["id"], item["claim"], depends_on=item["depends_on"])
+        if self.prefix is None:
+            # Establish L1 once. Later observations append SUPERSEDES deltas.
+            mem.slab.commit_turn(force_compact=True)
+        # Compare each candidate with the last successful pack. An oversized
+        # delta must not count as a served turn or permanently block a session.
+        previous = mem.compute.planner
+        mem.compute.planner = copy(previous)
+        query = args.get("query", "")
+        turn = mem.step_prompt(query=query)
+        if turn.kv.total_tokens > budget:
+            # An aligned rewrite can itself add a page. Drop optional L1
+            # padding on the retry, never evidence. Only full frozen blocks
+            # qualify as routing keys, even with a partial last page.
+            aligned = mem.slab.page_align_frozen
+            try:
+                mem.slab.page_align_frozen = False
+                mem.slab.commit_turn(force_compact=True)
+            finally:
+                mem.slab.page_align_frozen = aligned
+            mem.compute.planner = copy(previous)
+            turn = mem.step_prompt(query=query)
+        if turn.kv.total_tokens > budget:
+            raise ValueError(f"Packed prompt requires {turn.kv.total_tokens} bytes, budget is {budget}")
+        self.prefix = turn.kv.block_hashes[:turn.slab.frozen_prefix_tokens // turn.kv.block_size]
+        return {"prompt": turn.prompt, "kv": turn.kv.to_dict(), "prefix_hashes": self.prefix,
+                "valid_claim_ids": turn.valid_claim_ids, "stale_claim_ids": turn.stale_claim_ids,
+                "fact_revisions": {f.id: f.rev for f in mem.graph.facts()}}
+
+    def _call(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        from .service import _checkpoint_ecs, _measure_slab_stored_bytes, _restore_ecs
+
+        _check_input(args, self.tools[name]["inputSchema"])
+        if name == "prefix_route":
+            return self._execute(name, args)
+        # A rejected batch must leave both the graph and previous KV plan intact.
+        with self.mem._lock:
+            saved = _checkpoint_ecs(self.mem)
+            old_plan, old_prefix = self.mem.compute.planner, self.prefix
+            try:
+                result = self._execute(name, args)
+                if _measure_slab_stored_bytes(self.mem) > _MAX_LINE:
+                    raise ValueError("Session exceeds 1 MiB. Start a new stdio session.")
+                return result
+            except Exception:
+                _restore_ecs(self.mem, saved)
+                self.mem.compute.planner, self.prefix = old_plan, old_prefix
+                raise
+
+    def handle(self, msg: Any) -> dict[str, Any] | None:
+        if (not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str)
+                or ("id" in msg and type(msg["id"]) not in (int, str))):
+            return _rpc_error(None, -32600, "Invalid request")
+        if "id" not in msg:  # Notifications, including notifications/initialized, never get a response.
+            return None
+        rid, method, params = msg["id"], msg["method"], msg.get("params", {})
+        if not isinstance(params, dict):
+            return _rpc_error(rid, -32602, "Expected named parameters")
+        if method == "initialize":
+            if self.version is not None:
+                return _rpc_error(rid, -32600, "Session already initialized")
+            version = params.get("protocolVersion")
+            if not isinstance(version, str) or not isinstance(params.get("capabilities", {}), dict):
+                return _rpc_error(rid, -32602, "Expected protocolVersion and client capabilities")
+            self.version = version if version in _MCP_VERSIONS else _MCP_VERSIONS[0]
+            result = {"protocolVersion": self.version, "capabilities": {"tools": {"listChanged": False}},
+                      "serverInfo": {"name": "causal-slab", "version": __version__}}
+        elif method == "ping":
+            result = {}
+        elif self.version is None:
+            return _rpc_error(rid, -32002, "Call initialize first")
+        elif method == "tools/list":
+            result = {"tools": list(self.tools.values())}
+        elif method == "tools/call":
+            name, args = params.get("name"), params.get("arguments", {})
+            if not isinstance(name, str) or name not in self.tools or not isinstance(args, dict):
+                return _rpc_error(rid, -32602, "Expected a known tool name and an arguments object")
+            try:
+                data = self._call(name, args)
+            except (ValueError, KeyError) as exc:
+                result = {"content": [{"type": "text", "text": str(exc)}], "isError": True}
+            else:
+                result = {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}],
+                          "isError": False}
+                if self.version >= "2025-06-18":
+                    result["structuredContent"] = data
+        else:
+            return _rpc_error(rid, -32601, "Method not found")
+        return {"jsonrpc": "2.0", "id": rid, "result": result}
+
+
+def _rpc_error(rid: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}}
+
+
+def _reject_constant(value: str) -> None:
+    raise ValueError(f"Invalid JSON constant {value}")
+
+
+def mcp(args: argparse.Namespace) -> int:
+    session = _MCPSession()
+    if args.self_test:
+        init = session.handle({"jsonrpc": "2.0", "id": 0, "method": "initialize",
+                               "params": {"protocolVersion": _MCP_VERSIONS[0]}})
+        listing = session.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        if not init or "result" not in init or not listing or "result" not in listing:
+            return 1
+        packed = session._call("slab_pack", {"facts": [{"id": "route", "content": "v1"}],
+                                             "claims": [{"id": "c", "claim": "v1", "depends_on": ["route"]}]})
+        stale = session._call("belief_invalidate", {"fact_id": "route", "content": "v2"})
+        cap = session._call("handover_capsule", {})
+        route = session._call("prefix_route", {"workers": ["a", "b"]})
+        ok = (packed["prefix_hashes"] and stale["stale_cone"] == ("c",)
+              and cap["stale_invalidated_ids"] == ["c"] and route["worker"] in ("a", "b"))
+        print(json.dumps({"ok": bool(ok), "tools": list(session.tools)}))
+        return 0 if ok else 1
+
+    stream = sys.stdin.buffer
+    while line := stream.readline(_MAX_LINE + 1):
+        if len(line) > _MAX_LINE:
+            while line and not line.endswith(b"\n"):
+                line = stream.readline(_MAX_LINE + 1)
+            reply = _rpc_error(None, -32600, "Request exceeds 1 MiB")
+        else:
+            try:
+                msg = json.loads(line.decode("utf-8"), parse_constant=_reject_constant)
+            except (ValueError, RecursionError):
+                reply = _rpc_error(None, -32700, "Parse error")
+            else:
+                try:
+                    reply = session.handle(msg)
+                except Exception as exc:
+                    print(f"MCP request failed ({type(exc).__name__})", file=sys.stderr)
+                    reply = _rpc_error(msg.get("id"), -32603, "Internal error")
+        if reply is not None:
+            print(json.dumps(reply, separators=(",", ":")), flush=True)
+    return 0
 
 
 def bench_native(args: argparse.Namespace) -> int:
@@ -502,7 +770,9 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     dr.set_defaults(fn=doctor)
 
-    sub.add_parser("mcp", help="Launch the ContextMMU Model Context Protocol stdio server").set_defaults(fn=mcp)
+    mp = sub.add_parser("mcp", help="Serve the local ECS tools over MCP stdio")
+    mp.add_argument("--self-test", action="store_true", help="Exercise all four tools locally and exit")
+    mp.set_defaults(fn=mcp)
     args = parser.parse_args(argv)
     return args.fn(args)
 
