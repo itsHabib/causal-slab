@@ -223,7 +223,7 @@ def _check_input(value: Any, schema: dict[str, Any], field: str = "arguments") -
         value.encode("utf-8")
         if len(value.strip()) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", _MAX_LINE):
             raise ValueError(f"Invalid length for {field}")
-    elif value < schema["minimum"] or value > schema.get("maximum", 2**63 - 1):
+    elif kind == "integer" and not schema["minimum"] <= value <= schema.get("maximum", 2**63 - 1):
         raise ValueError(f"{field} is out of range")
 
 

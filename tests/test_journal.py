@@ -144,6 +144,22 @@ os._exit(27)
         self.assertGreater(packed["structuredContent"]["kv"]["reused_vram_blocks"], 0)
         self.assertEqual(ECS.open(self.path).stale_cone(), ("down",))
 
+    def test_mcp_booleans_and_file_changes_reach_the_journal(self):
+        fail, invalid, unconfigured = self.rpc(
+            call(1, "slab_pack", files={"x.py": "one"}, sync_repo=False,
+                 claims=[dict(id="c", claim="one", depends_on=["repo:file:x.py"])],
+                 tests=[dict(name="check", passed=False, trace="mismatch", hypothesis_id="fast")]),
+            call(2, "slab_pack", tests=[dict(name="check", passed=1)]),
+            call(3, "slab_pack", sync_repo=True))
+        self.assertEqual(fail["structuredContent"]["ruled_out_ids"], ["fast"])
+        self.assertTrue(invalid["isError"])
+        self.assertIn("--repo", unconfigured["content"][0]["text"])
+        ok, = self.rpc(call(1, "slab_pack", expected_revision=1, files={"x.py": "two"},
+                            tests=[dict(name="check", passed=True)]))
+        self.assertEqual(ok["structuredContent"]["stale_claim_ids"], ["c"])
+        self.assertEqual(ok["structuredContent"]["fact_revisions"], {"repo:file:x.py": 2, "test:check": 2})
+        self.assertEqual(ok["structuredContent"]["ruled_out_ids"], ["fast"])
+
     def test_service_restart_keeps_private_slab_and_no_partial_batch(self):
         def service():
             app = ECSCloudService(db_path=self.path, persist_slabs=True)
