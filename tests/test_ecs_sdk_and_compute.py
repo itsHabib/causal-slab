@@ -365,19 +365,20 @@ class CliAndHygieneTests(unittest.TestCase):
 
     def test_no_forbidden_model_names(self):
         pattern = re.compile(r"qwen|deepseek|\bglm\b|kimi|baichuan|minimax|\byi-", re.I)
-        paths = list((ROOT / "ecs").glob("*.py")) + [ROOT / "README.md", ROOT / "scripts" / "hydrate_ecs_t4.py"]
+        paths = list((ROOT / "ecs").glob("[!.]*.py")) + [ROOT / "README.md", ROOT / "scripts" / "hydrate_ecs_t4.py"]
         paths += [ROOT / "bindings" / "node" / "ecs.mjs", ROOT / "bindings" / "node" / "ecs.d.ts"]
         for path in paths:
             if path.exists():
                 self.assertIsNone(pattern.search(path.read_text(encoding="utf-8")), path)
 
     def test_no_silent_except_pass(self):
-        for path in (ROOT / "ecs").glob("*.py"):
+        for path in (ROOT / "ecs").glob("[!.]*.py"):
             text = path.read_text(encoding="utf-8")
             self.assertIsNone(re.search(r"except[^\n]*:\s*\n\s*pass\b", text), path)
 
     def test_step_prompt_kv_covers_footer_and_query(self):
-        m = ecs.ECS(session_id="qtest", page_size=64)
+        from context_mmu.tokenizer import ByteTokenizer
+        m = ecs.ECS(session_id="qtest", page_size=64, tokenizer=ByteTokenizer())
         m.observe_fact("f", "body " * 40)
         b0 = m.step_prompt(query="short")
         self.assertEqual(b0.kv.total_tokens, len(b0.prompt.encode("utf-8")))
@@ -439,14 +440,14 @@ class CliAndHygieneTests(unittest.TestCase):
                 self.assertTrue({"ecs/__init__.py", "ecs/__main__.py", "ecs/cluster.py", "ecs/_native_ecs.c",
                                  "context_mmu/__init__.py", "causal_slab/__init__.py"} <= names)
                 self.assertFalse(any(n.endswith((".dylib", ".so")) for n in names))
-                info = "causal_slab-0.2.0.dist-info/"
-                self.assertIn(b"Version: 0.2.0\n", zf.read(info + "METADATA"))
+                info = "causal_slab-0.3.0.dist-info/"
+                self.assertIn(b"Version: 0.3.0\n", zf.read(info + "METADATA"))
                 self.assertIn(b"ecs = ecs.__main__:main", zf.read(info + "entry_points.txt"))
             # Import from the wheel itself, isolated from the checkout and site packages.
             smoke = subprocess.run(
                 [sys.executable, "-I", "-S", "-B", "-c",
                  "import sys; sys.path.insert(0, sys.argv[1]); import causal_slab, ecs; "
-                 "assert ecs.__version__ == causal_slab.__version__ == '0.2.0'; "
+                 "assert ecs.__version__ == causal_slab.__version__ == '0.3.0'; "
                  "from ecs.__main__ import main; sys.exit(main(['mcp','--self-test']))",
                  str(Path(tmp) / pure_whl)],
                 cwd=tmp, capture_output=True, check=True, timeout=15,

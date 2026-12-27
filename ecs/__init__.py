@@ -33,14 +33,17 @@ from .native import (
     ecs_plan_kv_blocks,
     ecs_stale_cone_bitset,
 )
+from .persistence import InvalidSnapshot, StoreConflict
 from .sdk import ECS, ECSTurnBundle, FactObservationResult, tool
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "DEFAULT_KERNEL",
     "DEFAULT_MODEL",
     "ECS",
+    "InvalidSnapshot",
+    "StoreConflict",
     "ECSTurnBundle",
     "FactObservationResult",
     "InvalidationGossip",

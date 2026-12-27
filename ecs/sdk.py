@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import functools
 import json
@@ -23,6 +24,7 @@ from context_mmu.physics import CachePhysicsProfile, fenced
 from context_mmu.prefix_slab import PrefixStableSlab, SlabTurnReceipt
 from context_mmu.tokenizer import ByteTokenizer, Tokenizer
 
+from . import persistence
 from .compute import (
     ComputeVerificationReceipt,
     ECSComputeEngine,
@@ -101,6 +103,7 @@ class ECS:
         profile: str | CachePhysicsProfile = "vllm_paged",
         tokenizer: Tokenizer | None = None,
         compute: ECSComputeEngine | None = None,
+        cache_salt: str = "",
     ) -> None:
         if type(budget_tokens) is not int or budget_tokens < 1:
             raise ValueError("budget_tokens must be a positive int")
@@ -118,13 +121,96 @@ class ECS:
         eff_block_size = self.profile.page_size if self.profile.page_size > 1 else (page_size if page_size and page_size > 1 else 64)
         self.graph = EpistemicGraph()
         self.slab = PrefixStableSlab(profile=self.profile, tokenizer=self.tokenizer, session_id=self.session_id)
-        self.compute = compute if compute is not None else ECSComputeEngine(block_size=eff_block_size, tokenizer=self.tokenizer)
+        if compute is not None and cache_salt and compute.planner.cache_salt != cache_salt:
+            raise ValueError("cache_salt disagrees with compute planner")
+        self.compute = compute if compute is not None else ECSComputeEngine(
+            block_size=eff_block_size, tokenizer=self.tokenizer, cache_salt=cache_salt)
         self._lock = RLock()
+        self._store: persistence.Journal | None = None
+        self._prefix: tuple[str, ...] | None = None
+        self._in_tx = False
+        self._closed = False
+
+    @classmethod
+    def open(cls, path, *, session_id="root", budget_tokens=None, page_size=None,
+             profile=None, tokenizer=None, cache_salt=None) -> "ECS":
+        """Open a named session in a local SQLite WAL. Each successful write commits."""
+        return persistence.open_slab(cls, path, session_id=session_id, budget_tokens=budget_tokens,
+                                     page_size=page_size, profile=profile, tokenizer=tokenizer,
+                                     cache_salt=cache_salt)
+
+    @property
+    def store_revision(self) -> int:
+        return self._store.revision if self._store else 0
+
+    @property
+    def store_path(self) -> str | None:
+        return self._store.path if self._store else None
+
+    def refresh(self) -> int:
+        """Adopt the latest committed graph, including its pins and prior KV plan."""
+        with self._lock:
+            if self._closed or self._in_tx:
+                raise RuntimeError("Cannot refresh a closed slab or an active transaction")
+            if self._store and not self._store.current():
+                other = type(self).open(self._store.path, session_id=self.session_id, tokenizer=self.tokenizer)
+                if other.store_revision < self.store_revision:
+                    other.close()
+                    raise persistence.InvalidSnapshot("Journal moved backwards")
+                self.compute.mipmap.close()
+                self.graph, self.slab, self.compute = other.graph, other.slab, other.compute
+                self._store, self._prefix = other._store, other._prefix
+                self.profile, self.budget_tokens = other.profile, other.budget_tokens
+            return self.store_revision
+
+    def close(self) -> None:
+        with self._lock:
+            if self._in_tx:
+                raise RuntimeError("Cannot close a slab during a transaction")
+            self.compute.mipmap.close()
+            self._closed = True
+
+    def __enter__(self) -> "ECS":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    @contextmanager
+    def transaction(self):
+        """Group SDK calls into one atomic commit. Roll back memory on failure too."""
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("Slab is closed")
+            nested, self._in_tx = self._in_tx, True
+            saved = persistence.checkpoint(self)
+            try:
+                yield self
+                if not nested and self._store:
+                    self._store.append(self, changed=persistence.modified(self, saved))
+            except BaseException:
+                persistence.rollback(self, saved)
+                raise
+            finally:
+                self._in_tx = nested
+
+    @contextmanager
+    def _write(self):
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("Slab is closed")
+            if self._in_tx or not self._store:
+                yield
+            else:
+                with self.transaction():
+                    yield
 
     # -- writes -------------------------------------------------------------------------
 
     def pin_invariant(self, id: str, predicate_desc: str, *, tags: Sequence[str] = ()) -> InvariantNode:
-        with self._lock:
+        with self._write():
+            if self.graph.get_fact(f"inv:{id}") is not None:
+                raise ValueError("Invariant would shadow a fact in the prompt")
             old = self.graph.get_invariant(id)
             if old is not None and old.predicate_desc == predicate_desc:
                 return old
@@ -150,7 +236,9 @@ class ECS:
         base_prior: float = 1.0,
         auto_verify_stale: bool = False,
     ) -> FactObservationResult:
-        with self._lock:
+        with self._write():
+            if id.startswith("inv:") and self.graph.get_invariant(id[4:]) is not None:
+                raise ValueError("Fact would shadow an invariant in the prompt")
             old = self.graph.get_fact(id)
             digest = content_hash(content)
             if old is not None and old.source_hash == digest:
@@ -195,7 +283,7 @@ class ECS:
     ) -> DerivedClaimNode:
         if not 0.0 <= float(confidence) <= 1.0:
             raise ValueError("confidence must be within [0, 1]")
-        with self._lock:
+        with self._write():
             requires = self._resolve(depends_on)
             old = self.graph.get_claim(id)
             if old is not None:
@@ -203,7 +291,7 @@ class ECS:
             return self.graph.add_claim(DerivedClaimNode(id=id, rev=1, claim=claim, requires=requires))
 
     def propose_hypothesis(self, id: str, description: str, *, evidence: Sequence[str | tuple[str, int]] = ()) -> HypothesisNode:
-        with self._lock:
+        with self._write():
             old = self.graph.get_hypothesis(id)
             node = HypothesisNode(
                 id=id,
@@ -215,7 +303,7 @@ class ECS:
             return self.graph.record_hypothesis(node)
 
     def confirm_hypothesis(self, id: str, *, evidence: Sequence[str | tuple[str, int]] = ()) -> HypothesisNode:
-        with self._lock:
+        with self._write():
             return self.graph.confirm_hypothesis(id, evidence_refs=self._resolve(evidence))
 
     def rule_out(
@@ -226,7 +314,7 @@ class ECS:
         falsifying_trace: str,
         evidence: Sequence[str | tuple[str, int]] = (),
     ) -> HypothesisNode:
-        with self._lock:
+        with self._write():
             return self.graph.falsify_hypothesis(
                 id,
                 falsifying_trace,
@@ -257,7 +345,7 @@ class ECS:
         return "\n".join(lines)
 
     def step_prompt(self, *, query: str = "", include_epistemic_footer: bool = True) -> ECSTurnBundle:
-        with self._lock:
+        with self._write():
             receipt = self.slab.commit_turn()
             l0 = "".join(fenced(b.content) for b in self.slab._l0)
             l1 = "".join(fenced(b.content) for b in self.slab._l1)
@@ -274,6 +362,7 @@ class ECS:
             full_prompt = "\n".join(p for p in parts if p)
             full_token_ids = list(self.tokenizer.encode(full_prompt))
             kv = self.compute.planner.plan(full_token_ids, frozen_prefix_tokens=receipt.frozen_prefix_tokens)
+            self._prefix = kv.block_hashes[:receipt.frozen_prefix_tokens // kv.block_size]
             claims = self.graph.claims()
             fresh = tuple(c.id for c in claims if self.graph.is_claim_fresh(c))
             fresh_set = set(fresh)
@@ -294,7 +383,7 @@ class ECS:
             )
 
     def reverify_stale(self, *, verifier_fn: Callable | None = None) -> ComputeVerificationReceipt:
-        with self._lock:
+        with self._write():
             return self.compute.verifier(verifier_fn).verify(self.graph)
 
     def handover(
@@ -320,7 +409,7 @@ class ECS:
                 self.graph,
                 budget_tokens=budget_tokens or self.budget_tokens,
                 next_probe=probe,
-                tokenizer=self.tokenizer,
+                tokenizer=ByteTokenizer(),  # Capsule signatures use the original wire byte budget.
                 capsule_id=f"ecs:{self.session_id}",
             )
 

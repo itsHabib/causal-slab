@@ -7,8 +7,8 @@ backend-path = ["."]
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
 name = "causal-slab"
-version = "0.2.0"
-description = "ECS (Epistemic Causal Slab) & ContextMMU: KV-aligned prefix slabs, causal belief graphs, negative-memory handovers, and local structural code selection for agents"
+version = "0.3.0"
+description = "Causal Slab: durable agent handoffs, revision-pinned evidence, prefix reuse and local code selection"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Michael Habib" }]

@@ -25,9 +25,9 @@ def call(rid, name, **arguments):
     return rpc(rid, "tools/call", name=name, arguments=arguments)
 
 
-def pipe(*messages):
+def pipe(*messages, legacy=False):
     lines = [msg if isinstance(msg, bytes) else json.dumps(msg, ensure_ascii=False).encode() for msg in messages]
-    proc = subprocess.run([sys.executable, "-B", "-S", "-m", "ecs", "mcp"], cwd=ROOT, check=True,
+    proc = subprocess.run([sys.executable, "-B", "-S", "-m", "ecs", "mcp", *(["--tokenizer", "byte"] if legacy else [])], cwd=ROOT, check=True,
                           input=b"\n".join(lines) + b"\n", capture_output=True, timeout=15)
     if proc.stderr:
         raise AssertionError(proc.stderr.decode())
@@ -60,7 +60,7 @@ class MCPTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in replies], list(range(10)))
         init, listing, *tools = [r["result"] for r in replies]
         self.assertEqual(init["protocolVersion"], "2025-11-25")
-        self.assertEqual(init["serverInfo"]["version"], "0.2.0")
+        self.assertEqual(init["serverInfo"]["version"], "0.3.0")
         self.assertIn("tools", init["capabilities"])
         self.assertEqual({t["name"] for t in listing["tools"]},
                          {"slab_pack", "belief_invalidate", "handover_capsule", "prefix_route"})
@@ -70,7 +70,7 @@ class MCPTests(unittest.TestCase):
             self.assertFalse(result["isError"], result["content"])
             self.assertEqual(json.loads(result["content"][0]["text"]), result["structuredContent"])
         packed, route, invalid, cap, again, rerouted, unchanged, last = [r["structuredContent"] for r in tools]
-        self.assertEqual(packed["kv"]["total_tokens"], len(packed["prompt"].encode()))
+        self.assertEqual(packed["kv"]["total_tokens"], len(ecs.ECS().tokenizer.encode(packed["prompt"])))
         self.assertEqual(packed["kv"]["reused_vram_blocks"], 0)
         self.assertEqual(route["worker"], ecs.PrefixAffinityRouter(workers).route(packed["prefix_hashes"]))
         self.assertGreater(route["prefix_blocks"], 0)
@@ -97,7 +97,7 @@ class MCPTests(unittest.TestCase):
                        call(1, "slab_pack", facts=[{"id": "x", "content": old}], budget_tokens=1024),
                        call(2, "belief_invalidate", fact_id="x", content=new, expected_rev=1),
                        call(3, "slab_pack", budget_tokens=1024),
-                       call(4, "slab_pack", budget_tokens=1024))
+                       call(4, "slab_pack", budget_tokens=1024), legacy=True)
         for r in replies[1:]:
             self.assertFalse(r["result"]["isError"], r)
         first, _, change, last = [r["result"]["structuredContent"] for r in replies[1:]]
@@ -120,7 +120,7 @@ class MCPTests(unittest.TestCase):
                        call(1, "slab_pack", budget_tokens=310,
                             facts=[{"id": "a", "content": "x"}, {"id": "b", "content": "y" * 63}]),
                        call(2, "belief_invalidate", fact_id="a", content="xx"),
-                       *(call(i, "slab_pack", budget_tokens=310) for i in range(3, 52)))
+                       *(call(i, "slab_pack", budget_tokens=310) for i in range(3, 52)), legacy=True)
         self.assertEqual(len(replies), 52)
         for reply in replies[3:]:
             self.assertFalse(reply["result"]["isError"], reply)
@@ -234,7 +234,8 @@ class ClusterIntegrationTests(unittest.TestCase):
         self.assertEqual(request(peer, "GET", "/v1/slabs/s/claims/b")[1]["error"], "stale_claim")
 
     def test_cache_requires_contiguous_local_hits_and_charges_tails(self):
-        planner = ecs.KVBlockTablePlanner(block_size=4)
+        from context_mmu.tokenizer import ByteTokenizer
+        planner = ecs.KVBlockTablePlanner(block_size=4, tokenizer=ByteTokenizer())
         a = planner.plan("aaaaBBBB!")
         b = planner.plan("aaaaCCCC!")
         cache = WorkerCache(3)

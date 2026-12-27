@@ -134,8 +134,8 @@ def handover_demo(_: argparse.Namespace) -> int:
     return 0
 
 
-# One private, in-memory slab per stdio connection. No client registration,
-# source lookup, network access or optional Python packages are involved.
+# In memory by default. A DB shares a named session across clients. An optional
+# fixed --repo grants read access only to the explicitly selected checkout.
 _MCP_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 _MAX_LINE = 1 << 20
 
@@ -156,12 +156,26 @@ def _mcp_tools() -> list[dict[str, Any]]:
         }}
 
     def tool(name, description, required=(), **fields):
+        fields["expected_revision"] = {"type": "integer", "minimum": 0,
+                                       "description": "Reject stale work against another store revision."}
         return {"name": name, "description": description, "inputSchema": {
             "type": "object", "properties": fields, "required": list(required), "additionalProperties": False,
         }}
 
+    file_map = {"type": "object", "additionalProperties": {"type": ["string", "null"]}}
+    receipt = {
+        "type": "object", "required": ["name", "passed"], "additionalProperties": False,
+        "properties": {"name": node_id, "passed": {"type": "boolean"}, "trace": text,
+                       "hypothesis_id": node_id, "description": text,
+                       "invariants": {"type": "object", "additionalProperties": text}},
+    }
     return [
-        tool("slab_pack", "Add observations and claims to this session. Pack a prompt with a UTF-8 byte budget.",
+        tool("slab_pack", "Observe changes, pin claims and pack a prompt. Supply file contents or enable --repo at startup.",
+             files={**file_map, "description": "Partial file map. null means deleted. Only hashes are recorded."},
+             symbols={"type": "object", "additionalProperties": {"type": "object",
+                      "additionalProperties": {"type": "string"}}},
+             sync_repo={"type": "boolean", "description": "Hash the configured Git working tree."},
+             tests={"type": "array", "maxItems": 256, "items": receipt},
              invariants=rows(id=node_id, predicate=text), facts=rows(id=node_id, content=text),
              claims=rows(id=node_id, claim=text, depends_on={
                  "type": "array", "items": dependency, "minItems": 1, "maxItems": 256,
@@ -183,13 +197,18 @@ def _check_input(value: Any, schema: dict[str, Any], field: str = "arguments") -
     if "oneOf" in schema:  # A dependency is either a string ID or a revision pin.
         schema = schema["oneOf"][int(isinstance(value, list))]
     kind = schema["type"]
-    if type(value) is not {"string": str, "integer": int, "array": list, "object": dict}[kind]:
+    if kind == ["string", "null"]:
+        if value is None:
+            return
+        kind = "string"
+    if type(value) is not {"string": str, "integer": int, "boolean": bool, "array": list, "object": dict}[kind]:
         raise ValueError(f"{field} must be a JSON {kind}")
     if kind == "object":
         for key in schema.get("required", ()):
             if key not in value:
                 raise ValueError(f"{field}.{key} is required")
         for key, item in value.items():
+            key.encode("utf-8")
             child = schema.get("properties", {}).get(key, schema["additionalProperties"])
             if not child:
                 raise ValueError(f"Unknown field {field}.{key}")
@@ -209,11 +228,12 @@ def _check_input(value: Any, schema: dict[str, Any], field: str = "arguments") -
 
 
 class _MCPSession:
-    def __init__(self) -> None:
+    def __init__(self, db=None, session="root", repo=None, tokenizer=None) -> None:
         self.version: str | None = None
         self.tools = {tool["name"]: tool for tool in _mcp_tools()}
-        self.mem = ECS(session_id="mcp")
-        self.prefix: tuple[str, ...] | None = None
+        self.repo = repo
+        self.mem = (ECS.open(db, session_id=session, tokenizer=tokenizer) if db
+                    else ECS(session_id=session, tokenizer=tokenizer))
 
     def _execute(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         from copy import copy
@@ -222,7 +242,7 @@ class _MCPSession:
 
         mem = self.mem
         if name == "prefix_route":
-            hashes = args.get("prefix_hashes", self.prefix)
+            hashes = args.get("prefix_hashes", mem._prefix)
             if hashes is None:
                 raise ValueError("Call slab_pack first or supply prefix_hashes")
             worker = PrefixAffinityRouter(args["workers"]).route(hashes, loads=args.get("loads"))
@@ -250,20 +270,23 @@ class _MCPSession:
                 raise ValueError("Capsule does not match the current graph")
             return {**cap.to_dict(), "rendered_prompt": cap.to_prompt()}
 
-        # The SDK stores invariant X in slab record "inv:X", even though
-        # its graph ID is X. Neither write order may shadow that record.
+        if any(k in args for k in ("files", "sync_repo", "symbols", "tests")):
+            from .repo_bridge import record_test, sync_files, sync_repo
+            if args.get("sync_repo"):
+                if not self.repo or "files" in args:
+                    raise ValueError("sync_repo requires --repo and cannot be combined with files")
+                sync_repo(mem, self.repo, symbols=args.get("symbols"))
+            elif "files" in args or "symbols" in args:
+                sync_files(mem, args.get("files", {}), symbols=args.get("symbols"))
+            for test in args.get("tests", ()):
+                record_test(mem, **test)
         for item in args.get("invariants", ()):
-            if mem.graph.get_fact("inv:" + item["id"]) is not None:
-                raise ValueError("Invariant would overwrite an existing fact in the slab")
             mem.pin_invariant(item["id"], item["predicate"])
         for item in args.get("facts", ()):
-            fid = item["id"]
-            if fid.startswith("inv:") and mem.graph.get_invariant(fid[4:]) is not None:
-                raise ValueError("Fact would overwrite an existing invariant in the slab")
-            mem.observe_fact(fid, item["content"])
+            mem.observe_fact(item["id"], item["content"])
         for item in args.get("claims", ()):
             mem.derive_claim(item["id"], item["claim"], depends_on=item["depends_on"])
-        if self.prefix is None:
+        if mem._prefix is None:
             # Establish L1 once. Later observations append SUPERSEDES deltas.
             mem.slab.commit_turn(force_compact=True)
         # Compare each candidate with the last successful pack. An oversized
@@ -285,31 +308,30 @@ class _MCPSession:
             mem.compute.planner = copy(previous)
             turn = mem.step_prompt(query=query)
         if turn.kv.total_tokens > budget:
-            raise ValueError(f"Packed prompt requires {turn.kv.total_tokens} bytes, budget is {budget}")
-        self.prefix = turn.kv.block_hashes[:turn.slab.frozen_prefix_tokens // turn.kv.block_size]
-        return {"prompt": turn.prompt, "kv": turn.kv.to_dict(), "prefix_hashes": self.prefix,
+            raise ValueError(f"Packed prompt requires {turn.kv.total_tokens} tokens, budget is {budget}")
+        return {"prompt": turn.prompt, "kv": turn.kv.to_dict(), "prefix_hashes": mem._prefix,
                 "valid_claim_ids": turn.valid_claim_ids, "stale_claim_ids": turn.stale_claim_ids,
-                "fact_revisions": {f.id: f.rev for f in mem.graph.facts()}}
+                "ruled_out_ids": turn.ruled_out_ids, "fact_revisions": {f.id: f.rev for f in mem.graph.facts()}}
 
     def _call(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
-        from .service import _checkpoint_ecs, _measure_slab_stored_bytes, _restore_ecs
+        from .service import _measure_slab_stored_bytes
 
         _check_input(args, self.tools[name]["inputSchema"])
+        mem = self.mem
+        revision = mem.refresh()
+        if args.get("expected_revision", revision) != revision:
+            raise ValueError(f"Journal revision mismatch. Current revision is {revision}")
         if name == "prefix_route":
-            return self._execute(name, args)
-        # A rejected batch must leave both the graph and previous KV plan intact.
-        with self.mem._lock:
-            saved = _checkpoint_ecs(self.mem)
-            old_plan, old_prefix = self.mem.compute.planner, self.prefix
-            try:
+            result = self._execute(name, args)
+        else:
+            # Even the size check and compact/retry happen before the one commit.
+            with mem.transaction():
                 result = self._execute(name, args)
-                if _measure_slab_stored_bytes(self.mem) > _MAX_LINE:
-                    raise ValueError("Session exceeds 1 MiB. Start a new stdio session.")
-                return result
-            except Exception:
-                _restore_ecs(self.mem, saved)
-                self.mem.compute.planner, self.prefix = old_plan, old_prefix
-                raise
+                if _measure_slab_stored_bytes(mem) > _MAX_LINE:
+                    raise ValueError("Session exceeds 1 MiB. Start another session.")
+        if mem.store_path:
+            result["store_revision"] = mem.store_revision
+        return result
 
     def handle(self, msg: Any) -> dict[str, Any] | None:
         if (not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str)
@@ -362,8 +384,8 @@ def _reject_constant(value: str) -> None:
 
 
 def mcp(args: argparse.Namespace) -> int:
-    session = _MCPSession()
     if args.self_test:
+        session = _MCPSession()  # A diagnostic must never modify a user's journal.
         init = session.handle({"jsonrpc": "2.0", "id": 0, "method": "initialize",
                                "params": {"protocolVersion": _MCP_VERSIONS[0]}})
         listing = session.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
@@ -379,6 +401,11 @@ def mcp(args: argparse.Namespace) -> int:
         print(json.dumps({"ok": bool(ok), "tools": list(session.tools)}))
         return 0 if ok else 1
 
+    tokenizer = None
+    if args.tokenizer == "byte":
+        from context_mmu.tokenizer import ByteTokenizer
+        tokenizer = ByteTokenizer()
+    session = _MCPSession(args.db, args.session, args.repo, tokenizer)
     stream = sys.stdin.buffer
     while line := stream.readline(_MAX_LINE + 1):
         if len(line) > _MAX_LINE:
@@ -710,7 +737,8 @@ def service(args: argparse.Namespace) -> int:
     from .service import ECSCloudService, create_http_server
     from .native import DEFAULT_KERNEL
 
-    svc = ECSCloudService(db_path=args.db)
+    durable = bool(args.db and args.db != ":memory:")
+    svc = ECSCloudService(db_path=args.db or args.quota_db or ":memory:", persist_slabs=durable)
     if getattr(args, "issue_pro_key", False):
         issued = svc.meter.issue_paid_key("pro", daily_limit=500_000)
         print(f"Issued local Pro Fleet key: {issued['api_key']} (limit={issued['daily_limit']} ops/day)", flush=True)
@@ -718,7 +746,7 @@ def service(args: argparse.Namespace) -> int:
     actual_port = srv.server_port
     print(
         f"ECS Cloud WSGI service listening on http://{args.host}:{actual_port} "
-        f"(native_c={DEFAULT_KERNEL.active}, ephemeral_ram_only=True, db={svc.meter.db_path})",
+        f"(native_c={DEFAULT_KERNEL.active}, ephemeral_ram_only={not durable}, db={svc.meter.db_path})",
         flush=True,
     )
     try:
@@ -759,10 +787,12 @@ def main(argv: list[str] | None = None) -> int:
     sr.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     sr.set_defaults(fn=swarm_replay)
 
-    sv = sub.add_parser("service", help="Start the ephemeral-RAM ECS Cloud HTTP/WSGI microservice")
+    sv = sub.add_parser("service", help="Start the local HTTP service (in memory unless --db is set)")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8795)
-    sv.add_argument("--db", default=":memory:")
+    storage = sv.add_mutually_exclusive_group()
+    storage.add_argument("--db", help="Persist slab contents and quota data in this private SQLite WAL file")
+    storage.add_argument("--quota-db", help="Store quota data only, keep slab contents in memory")
     sv.add_argument("--issue-pro-key", action="store_true", help="Print a ready-to-use local Pro Fleet API key on startup")
     sv.set_defaults(fn=service)
 
@@ -771,6 +801,10 @@ def main(argv: list[str] | None = None) -> int:
     dr.set_defaults(fn=doctor)
 
     mp = sub.add_parser("mcp", help="Serve the local ECS tools over MCP stdio")
+    mp.add_argument("--db", help="Persist local agent memory in a private SQLite WAL file")
+    mp.add_argument("--session", default="root", help="Journal session, shared by SDKs (default: root)")
+    mp.add_argument("--repo", type=Path, help="Allow sync_repo on this Git checkout only")
+    mp.add_argument("--tokenizer", choices=["byte"], help="Use the legacy UTF-8 byte planner")
     mp.add_argument("--self-test", action="store_true", help="Exercise all four tools locally and exit")
     mp.set_defaults(fn=mcp)
     args = parser.parse_args(argv)

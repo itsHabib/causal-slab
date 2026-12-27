@@ -1,4 +1,4 @@
-"""ECS Cloud — Managed Ephemeral Working-Memory & KV-Router HTTP/WSGI Microservice.
+"""ECS Cloud — Local Working-Memory & KV-Router HTTP/WSGI Microservice.
 
 Zero external dependencies (Python 3 stdlib ``wsgiref`` + ``ThreadingMixIn`` + ``sqlite3`` WAL).
 Note on Open-Source Core:
@@ -10,7 +10,6 @@ Note on Open-Source Core:
 from __future__ import annotations
 
 from collections import OrderedDict
-from copy import copy
 from dataclasses import dataclass
 import hashlib
 import hmac
@@ -39,6 +38,7 @@ from .adapters import (
 from .compute import DEFAULT_MODEL, SpeculativeSubgraphVerifier, _stale_cone_python, _stale_waves_python
 from .native import DEFAULT_KERNEL, ECS_MAX_NODES, PackedBitsetDAG, ecs_plan_kv_blocks
 from .sdk import ECS
+from .persistence import InvalidSnapshot, Journal, StoreConflict
 
 MAX_BODY_BYTES = 262_144
 TRIAL_DAILY_OPS_LIMIT = 250
@@ -244,7 +244,8 @@ class SQLiteQuotaMeter:
     """Fail-closed SQLite WAL API key & flat-quota meter ($0 uncapped metered risk).
 
     Stores ONLY SHA-256 digests of API keys and client IPs, plus integer counters.
-    Zero customer prompts, facts, or claims ever touch SQLite.
+    No prompts, facts or claims are written by the meter. The optional slab
+    journal uses separate tables and requires explicit opt-in.
     """
 
     def __init__(
@@ -253,6 +254,7 @@ class SQLiteQuotaMeter:
         *,
         ip_trial_keys_per_day: int = DEFAULT_IP_TRIAL_KEYS_PER_DAY,
     ) -> None:
+        self.ephemeral_ram_only = True
         self.db_path = str(db_path)
         self.ip_trial_keys_per_day = int(ip_trial_keys_per_day)
         self._lock = threading.Lock()
@@ -355,7 +357,7 @@ class SQLiteQuotaMeter:
             "used_today": 0,
             "remaining_today": cap,
             "max_claims_per_slab": TRIAL_MAX_CLAIMS_PER_SLAB,
-            "ephemeral_ram_only": True,
+            "ephemeral_ram_only": self.ephemeral_ram_only,
             "billing_policy": "flat_hard_cap_zero_overage",
             "resets_at_utc": _utc_tomorrow_iso(),
         }
@@ -392,7 +394,7 @@ class SQLiteQuotaMeter:
             "used_today": 0,
             "remaining_today": cap,
             "max_claims_per_slab": None,
-            "ephemeral_ram_only": True,
+            "ephemeral_ram_only": self.ephemeral_ram_only,
             "billing_policy": "flat_hard_cap_zero_overage",
             "resets_at_utc": _utc_tomorrow_iso(),
         }
@@ -563,7 +565,7 @@ class SQLiteQuotaMeter:
 
 
 @dataclass
-class _EphemeralSlabRecord:
+class _SlabRecord:
     slab_id: str
     owner_key_sha256: str
     tier: str
@@ -593,52 +595,37 @@ def _effective_slab_byte_cap(mem: ECS, spec: dict[str, Any]) -> int:
     return min(tier_cap, max(floor_bytes, mem.budget_tokens * multiplier))
 
 
-def _checkpoint_ecs(mem: ECS) -> dict[str, Any]:
-    """Shallow structural checkpoint of immutable frozen-node graph & slab state (caller holds ``mem._lock``)."""
-    g = mem.graph
-    s = mem.slab
-    return {
-        "facts": dict(g._facts),
-        "invariants": dict(g._invariants),
-        "hypotheses": dict(g._hypotheses),
-        "claims": dict(g._claims),
-        "dependents": {k: set(v) for k, v in g._dependents.items()},
-        "fact_requires": dict(g._fact_requires),
-        "l1": list(s._l1),
-        "tail": list(s._tail),
-        "live": dict(s._live),
-        "versions": dict(s._versions),
-        "staged": list(s._staged),
-        "dead_tokens": s._dead_tokens,
-        "tail_history_tokens": s._tail_history_tokens,
-        "cumulative_delta_tax_pct": s._cumulative_delta_tax_pct,
-        "turn_index": s._turn_index,
-        "compaction_count": s._compaction_count,
-        "physics": copy(s._physics),
-    }
+class _OwnerIndex:
+    """Only service-created sessions are reachable over HTTP. Never adopt an SDK journal."""
 
+    def __init__(self, path):
+        self.store = Journal(path, "root")
+        with self.store.connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS http_slabs (
+                created INTEGER PRIMARY KEY, slab_id TEXT UNIQUE NOT NULL,
+                owner TEXT NOT NULL, tier TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS owner_active ON http_slabs(owner,active,created)")
 
-def _restore_ecs(mem: ECS, snap: dict[str, Any]) -> None:
-    """Restore ``mem.graph`` and ``mem.slab`` after a rejected ``/ingest`` batch (0 partial mutations)."""
-    g = mem.graph
-    s = mem.slab
-    g._facts = snap["facts"]
-    g._invariants = snap["invariants"]
-    g._hypotheses = snap["hypotheses"]
-    g._claims = snap["claims"]
-    g._dependents = snap["dependents"]
-    g._fact_requires = snap["fact_requires"]
-    s._l1 = snap["l1"]
-    s._tail = snap["tail"]
-    s._live = snap["live"]
-    s._versions = snap["versions"]
-    s._staged = snap["staged"]
-    s._dead_tokens = snap["dead_tokens"]
-    s._tail_history_tokens = snap["tail_history_tokens"]
-    s._cumulative_delta_tax_pct = snap["cumulative_delta_tax_pct"]
-    s._turn_index = snap["turn_index"]
-    s._compaction_count = snap["compaction_count"]
-    s._physics = snap["physics"]
+    def register(self, rec: _SlabRecord, limit: int) -> None:
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("INSERT INTO http_slabs(slab_id,owner,tier) VALUES(?,?,?)",
+                       (rec.slab_id, rec.owner_key_sha256, rec.tier))
+            # Retire the oldest handle across restarts. The journal remains append-only.
+            db.execute("""UPDATE http_slabs SET active=0 WHERE created IN (
+                SELECT created FROM http_slabs WHERE owner=? AND active=1
+                ORDER BY created DESC LIMIT -1 OFFSET ?)""", (rec.owner_key_sha256, limit))
+            db.commit()
+
+    def tier_for(self, slab_id, key_hash):
+        with self.store.connect() as db:
+            row = db.execute("SELECT owner,tier FROM http_slabs WHERE slab_id=? AND active=1", (slab_id,)).fetchone()
+        if not row:
+            raise ServiceHTTPException(404, "slab_not_found", "No active slab with this ID")
+        if not hmac.compare_digest(row[0], key_hash):
+            raise ServiceHTTPException(403, "slab_access_denied", "Slab belongs to a different tenant")
+        return row[1]
 
 
 class ECSCloudService:
@@ -654,9 +641,15 @@ class ECSCloudService:
         max_trial_slabs: int | None = None,
         max_paid_slabs: int | None = None,
         trust_proxy_headers: bool = False,
+        persist_slabs: bool = False,
+        tokenizer=None,
     ) -> None:
         resolved_db = db_path if db_path is not None else (os.environ.get("ECS_CLOUD_DB") or ":memory:")
+        # db_path alone preserves the v0.2 quota-only API. The CLI opts in via --db.
+        self._owners = _OwnerIndex(resolved_db) if persist_slabs else None
+        self._tokenizer = tokenizer
         self.meter = SQLiteQuotaMeter(resolved_db, ip_trial_keys_per_day=ip_trial_keys_per_day)
+        self.meter.ephemeral_ram_only = not persist_slabs
         env_secret = os.environ.get("ECS_CLOUD_HMAC_SECRET")
         if signing_secret is not None:
             sec_bytes = signing_secret.encode("utf-8") if isinstance(signing_secret, str) else bytes(signing_secret)
@@ -677,8 +670,8 @@ class ECSCloudService:
         )
         self.max_active_slabs = self.max_trial_slabs + self.max_paid_slabs
         self.trust_proxy_headers = bool(trust_proxy_headers)
-        self._trial_slabs: OrderedDict[str, _EphemeralSlabRecord] = OrderedDict()
-        self._paid_slabs: OrderedDict[str, _EphemeralSlabRecord] = OrderedDict()
+        self._trial_slabs: OrderedDict[str, _SlabRecord] = OrderedDict()
+        self._paid_slabs: OrderedDict[str, _SlabRecord] = OrderedDict()
         self._slabs_lock = threading.RLock()
         self._health_bench = self._measure_startup_kernel()
 
@@ -705,7 +698,7 @@ class ECSCloudService:
         info["measured_2kb_kv_plan_us"] = kv_us
         return info
 
-    def _pool_for_tier(self, tier: str) -> tuple[OrderedDict[str, _EphemeralSlabRecord], int]:
+    def _pool_for_tier(self, tier: str) -> tuple[OrderedDict[str, _SlabRecord], int]:
         if TIER_SPECS.get(tier, TIER_SPECS["trial"])["allow_pro"]:
             return self._paid_slabs, self.max_paid_slabs
         return self._trial_slabs, self.max_trial_slabs
@@ -802,9 +795,22 @@ class ECSCloudService:
             raise ServiceHTTPException(422, "validation_error", "JSON root payload must be an object")
         return parsed
 
-    def _get_owned_slab(self, slab_id: str, owner_key_sha256: str) -> _EphemeralSlabRecord:
+    def _get_owned_slab(self, slab_id: str, owner_key_sha256: str) -> _SlabRecord:
         with self._slabs_lock:
-            pool: OrderedDict[str, _EphemeralSlabRecord] | None = None
+            if self._owners:
+                tier = self._owners.tier_for(slab_id, owner_key_sha256)
+                cache, cap = self._pool_for_tier(tier)
+                if slab_id not in cache:
+                    mem = ECS.open(self._owners.store.path, session_id=slab_id, tokenizer=self._tokenizer)
+                    if mem.store_revision == 0:
+                        raise InvalidSnapshot("Missing journal for registered slab")
+                    now = time.monotonic()
+                    cache[slab_id] = _SlabRecord(slab_id, owner_key_sha256, tier, mem, now, now)
+                    if len(cache) > cap:
+                        cache.popitem(last=False)[1].ecs.compute.mipmap.close()
+                else:
+                    cache[slab_id].ecs.refresh()
+            pool: OrderedDict[str, _SlabRecord] | None = None
             rec = self._paid_slabs.get(slab_id)
             if rec is not None:
                 pool = self._paid_slabs
@@ -822,7 +828,7 @@ class ECSCloudService:
                 raise ServiceHTTPException(
                     403,
                     "slab_access_denied",
-                    "This ephemeral slab belongs to a different API key tenant",
+                    "This slab belongs to a different API key tenant",
                 )
             rec.last_access_mono = time.monotonic()
             pool.move_to_end(slab_id)
@@ -856,9 +862,10 @@ class ECSCloudService:
                 "packages": ["ecs (Python)", "@ecs-sdk/core (Node/TypeScript)", "libecs_native (C99)"],
             },
             "privacy_architecture": {
-                "ephemeral_ram_only": True,
-                "disk_prompt_persistence": False,
-                "sqlite_stores_only": ["sha256(api_key)", "sha256(client_ip)", "daily_integer_counters"],
+                "ephemeral_ram_only": self._owners is None,
+                "disk_prompt_persistence": self._owners is not None,
+                "sqlite_stores_only": ["sha256(api_key)", "sha256(client_ip)", "daily_integer_counters"]
+                                     + (["slab_owner_index", "slab_journal_including_content"] if self._owners else []),
             },
             "active_slabs": active_slabs,
             "active_trial_slabs": trial_count,
@@ -883,7 +890,7 @@ class ECSCloudService:
                 "title": "ECS Cloud & Enterprise VPC Sidecar API",
                 "version": __version__,
                 "description": (
-                    "Managed ephemeral working-memory, native-C causal stale-cone router, "
+                    "Agent working memory, native-C causal stale-cone router, "
                     "KV-cache prefix planner, and cross-agent HandoverCapsule compiler built on "
                     "the MIT open-source ECS (Epistemic Causal Slab) engine."
                 ),
@@ -894,12 +901,12 @@ class ECSCloudService:
                 }
             },
             "paths": {
-                "/v1/health": {"get": {"summary": "Native C kernel health, latency, and active ephemeral slabs"}},
+                "/v1/health": {"get": {"summary": "Native C kernel health, latency, and active slabs"}},
                 "/v1/openapi.json": {"get": {"summary": "OpenAPI 3.1.0 specification"}},
                 "/v1/pricing/estimate": {"get": {"summary": "Server-computed LLM API bill & TTFT savings calculator"}},
                 "/v1/auth/trial-key": {"post": {"summary": "Issue flat-capped Developer Trial key (250 ops/day, $0 overage risk)"}},
                 "/v1/auth/quota": {"get": {"summary": "Inspect remaining daily flat quota", "security": [{"ApiKeyAuth": []}]}},
-                "/v1/slabs": {"post": {"summary": "Create isolated ephemeral in-RAM ECS slab", "security": [{"ApiKeyAuth": []}]}},
+                "/v1/slabs": {"post": {"summary": "Create isolated slab", "security": [{"ApiKeyAuth": []}]}},
                 "/v1/slabs/{slab_id}/ingest": {
                     "post": {
                         "summary": "Ingest facts, claims, pinned invariants, or tool outputs with native-C stale invalidation",
@@ -974,14 +981,17 @@ class ECSCloudService:
         spec = TIER_SPECS.get(tier, TIER_SPECS["trial"])
 
         slab_id = "slab_" + secrets.token_hex(12)
-        mem = ECS(
-            session_id=slab_id,
-            budget_tokens=budget_tokens,
-            page_size=page_size,
-            profile=profile,
-        )
+        options = dict(session_id=slab_id, budget_tokens=budget_tokens, page_size=page_size,
+                       profile=profile, tokenizer=self._tokenizer)
+        if self._owners:
+            mem = ECS.open(self._owners.store.path, **options)
+            if mem.store_revision:
+                raise StoreConflict("Slab ID already in use")
+            mem._store.append(mem)  # Empty sessions must survive a restart too.
+        else:
+            mem = ECS(**options)
         now_m = time.monotonic()
-        rec = _EphemeralSlabRecord(
+        rec = _SlabRecord(
             slab_id=slab_id,
             owner_key_sha256=key_hash,
             tier=tier,
@@ -990,9 +1000,11 @@ class ECSCloudService:
             last_access_mono=now_m,
         )
 
-        evicted_records: list[_EphemeralSlabRecord] = []
+        evicted_records: list[_SlabRecord] = []
         with self._slabs_lock:
             pool, pool_cap = self._pool_for_tier(tier)
+            if self._owners:
+                self._owners.register(rec, int(spec["max_slabs"]))
             owned_ids = [sid for sid, r in pool.items() if r.owner_key_sha256 == key_hash]
             max_key_slabs = int(spec["max_slabs"])
             while len(owned_ids) >= max_key_slabs:
@@ -1017,8 +1029,8 @@ class ECSCloudService:
             "kv_block_size": mem.compute.planner.block_size,
             "max_claims": spec["max_claims"],
             "max_slab_bytes": _effective_slab_byte_cap(mem, spec),
-            "ephemeral_ram_only": True,
-            "disk_prompt_persistence": False,
+            "ephemeral_ram_only": self._owners is None,
+            "disk_prompt_persistence": self._owners is not None,
             "native_c_kernel_active": DEFAULT_KERNEL.active,
             "quota": quota,
         }
@@ -1217,8 +1229,7 @@ class ECSCloudService:
         mutated_fact_ids: list[str] = []
         invalidated_now: list[str] = []
 
-        with mem._lock:
-            snap = _checkpoint_ecs(mem)
+        with mem.transaction():
             try:
                 for inv_id, pred in validated_invs:
                     mem.pin_invariant(inv_id, pred)
@@ -1260,11 +1271,7 @@ class ECSCloudService:
                         f"Slab stored bytes ({post_bytes}) exceed per-slab RAM budget ({byte_cap} bytes).",
                         max_slab_bytes=byte_cap,
                     )
-            except ServiceHTTPException:
-                _restore_ecs(mem, snap)
-                raise
             except (ValueError, KeyError) as exc:
-                _restore_ecs(mem, snap)
                 raise ServiceHTTPException(422, "epistemic_graph_rejected", str(exc)) from exc
 
             t0_ns = time.perf_counter_ns()
@@ -1421,7 +1428,7 @@ class ECSCloudService:
         rec = self._get_owned_slab(slab_id, key_hash)
         mem = rec.ecs
 
-        with mem._lock:
+        with mem.transaction():
             root_ids = {
                 *(inv.id for inv in mem.graph.invariants()),
                 *(f.id for f in mem.graph.facts()),
@@ -1536,12 +1543,10 @@ class ECSCloudService:
                         out.append(parsed_verdicts[cid])
                     return out
 
-                snap = _checkpoint_ecs(mem)
                 try:
                     v_rec = mem.reverify_stale(verifier_fn=_apply_verdicts)
                     applied_receipt = v_rec.to_dict()
                 except ValueError as exc:
-                    _restore_ecs(mem, snap)
                     raise ServiceHTTPException(422, "validation_error", str(exc)) from exc
 
             shared_prefix_tokens = len(mem.tokenizer.encode(shared_prefix))
@@ -1652,7 +1657,7 @@ class ECSCloudService:
         # Render current live slab + footer + query under mem._lock without forcing an unwanted turn mutation
         from context_mmu.physics import fenced
 
-        with mem._lock:
+        with mem.transaction():
             rendered_blocks = (*mem.slab._l0, *mem.slab._l1, *mem.slab._tail)
             base_text = "".join(fenced(b.content) for b in rendered_blocks)
             footer = mem.epistemic_footer()
@@ -1673,7 +1678,7 @@ class ECSCloudService:
             plan_us = round((time.perf_counter_ns() - t0_ns) / 1000.0, 2)
 
         eff_tokens = max(64, plan.total_tokens)
-        eff_reuse = plan.reuse_pct if plan.reused_vram_blocks > 0 else 90.43
+        eff_reuse = plan.reuse_pct
         savings_by_provider = {
             prov: estimate_fleet_savings(
                 turns_per_day=turns_per_day,
@@ -1721,6 +1726,7 @@ class ECSCloudService:
             403: "403 Forbidden",
             404: "404 Not Found",
             405: "405 Method Not Allowed",
+            409: "409 Conflict",
             413: "413 Payload Too Large",
             422: "422 Unprocessable Entity",
             429: "429 Too Many Requests",
@@ -1740,6 +1746,10 @@ class ECSCloudService:
 
         try:
             status, payload = self._route(method, path, query_string, environ)
+        except StoreConflict as exc:
+            status, payload = 409, {"error": "store_conflict", "detail": str(exc)}
+        except (InvalidSnapshot, sqlite3.Error):
+            status, payload = 503, {"error": "store_unavailable", "detail": "Cannot load or commit the session"}
         except ServiceHTTPException as exc:
             status = exc.status
             payload = exc.payload
