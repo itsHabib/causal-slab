@@ -1,8 +1,7 @@
-//go:build cgo
-
 package ecs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func checkStore(t *testing.T, err error) {
@@ -149,23 +149,10 @@ func TestStoreUpdateAtomic(t *testing.T) {
 	if _, err := s.DeriveClaim("bad", "missing", Revision{"missing", 1}); !errors.Is(err, ErrStaleRevision) {
 		t.Fatal(err)
 	}
-	j := s.store.db.(*sqliteJournal)
-	checkStore(t, j.exec("CREATE TRIGGER refuse BEFORE INSERT ON slab_journal BEGIN SELECT RAISE(ABORT, 'denied'); END"))
-	if f, err := s.ObserveFact("file", "two"); err == nil || f.Rev != 0 {
-		t.Fatal("insert failure returned a speculative fact")
-	}
-	if b, err := s.Pack("rejected"); err == nil || b.Prompt != "" {
-		t.Fatal("insert failure returned a speculative plan")
-	}
+	checkStoreAppendFailure(t, s)
 	if len(s.StaleCone()) != 0 || s.StoreRevision() != 1 || before != s.snapshot || !slices.Equal(hashes, s.planner.previous) {
 		t.Fatal("failed transaction leaked")
 	}
-	checkStore(t, j.exec("DROP TRIGGER refuse"))
-	checkStore(t, j.exec("CREATE TRIGGER skip BEFORE INSERT ON slab_journal BEGIN SELECT RAISE(IGNORE); END"))
-	if err := s.PinInvariant("skipped", "not committed"); err == nil || s.StoreRevision() != 1 {
-		t.Fatal("ignored insert published a phantom revision")
-	}
-	checkStore(t, j.exec("DROP TRIGGER skip"))
 	_, err = s.ObserveFact("file", "two")
 	checkStore(t, err)
 	if s.StoreRevision() != 2 || !slices.Equal(testStore(t, path).StaleCone(), []string{"claim"}) {
@@ -191,7 +178,9 @@ func TestStoreProcessConflict(t *testing.T) {
 	g := s.EpistemicGraph
 	old, err := g.ObserveFact("file", "old")
 	checkStore(t, err)
-	cmd := exec.Command(os.Args[0], "-test.run=^TestStoreProcessWriter$")
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStoreProcessWriter$")
 	cmd.Env = append(os.Environ(), "ECS_TEST_STORE_WRITER="+path)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%s: %v", out, err)
@@ -315,5 +304,11 @@ func TestStoreOptionsAndReservedKeys(t *testing.T) {
 			t.Fatal(next.KV)
 		}
 		checkStore(t, resume.Close())
+	}
+	// The latest commits belong to named sessions. Root must still reopen
+	// with its own head and graph.
+	reopened := testStore(t, path)
+	if _, ok := reopened.CurrentRevision("inv:new"); !ok || reopened.StoreRevision() != 2 {
+		t.Fatal("named sessions replaced the root session")
 	}
 }
