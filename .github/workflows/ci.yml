@@ -83,6 +83,8 @@ jobs:
       - name: Test fresh-process resumes and golden digests
         working-directory: sdk/go
         run: go test -race -count=1 -v ./...
+      - name: Execute all three README columns in order
+        run: python3 -B scripts/check_quickstarts.py
 
   rust-and-node:
     name: Rust Workspace & Node.js SDK

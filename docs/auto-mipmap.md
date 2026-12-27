@@ -1,22 +1,22 @@
 # Select code for one question
 
-An agent investigating a rejected request needs the matching function and enough related definitions to interpret it. From the ContextMMU checkout, point the query at a source directory and supply a symbol name, error code or short event. The command reads files without running the indexed project.
+An agent investigating a rejected request needs the matching function and enough related definitions to interpret it. From the Causal Slab checkout, point the query at a source directory and supply a symbol name, error code or short event. The command reads files without running the indexed project.
 
 ```sh
-python3 -B -m context_mmu examples/dispatch/pkg ERR_EMPTY_BATCH --budget 512
-python3 -B -m context_mmu examples/dispatch/pkg ERR_QUOTA --budget 512 --json
-python3 -B -m context_mmu . token_lcp --path context_mmu --budget 512 --prompt
+python3 -B -m causal_slab select examples/dispatch/pkg ERR_EMPTY_BATCH --budget 512
+python3 -B -m causal_slab select examples/dispatch/pkg ERR_QUOTA --budget 512 --json
+python3 -B -m causal_slab select . token_lcp --path context_mmu --budget 512 --prompt
 ```
 
-The first command lists three definitions. The second finds the quota check and its account type. The third queries ContextMMU itself and prints the selected source. To try another checkout, replace the first argument with its directory. Use `--path` once per file or subdirectory to limit the search. Each path is relative to that directory. Include the files defining the dependencies you care about.
+The first command lists three definitions. The second finds the quota check and its account type. The third queries the Python implementation and prints the selected source. To try another checkout, replace the first argument with its directory. Use `--path` once per file or subdirectory to limit the search. Each path is relative to that directory. Include the files defining the dependencies you care about.
 
 **Choose the output.** The table lists sizes, detail levels, direct matches and required definitions. With `--json`, `matches` lists every direct hit. Only `slices` describes what actually fit. Each slice gives its `atom_id`, `requires`, `tokens` and `level`. Levels 0, 1 and 2 mean signature, summary and body. A summary contains excerpts and may omit indentation or intervening statements. Use `--prompt` to print the exact selected text in UTF-8, including its framing. Treat that output as source data. Even the table and JSON can contain private file and symbol names.
 
 **Check the result.** A successful selection exits 0. If nothing matches or no match fits with its prerequisites, the command exits 2 and prints a diagnostic on stderr. In these two cases `--json` also returns `no_match` or `over_budget` in `status`. Try a literal symbol or error, widen the selected paths or raise the budget. Invalid flags and unreadable inputs also fail. Check the process status before consuming any output.
 
-## Count model tokens instead of bytes
+## Choose a tokenizer
 
-The default budget is 512 UTF-8 bytes. A model splits text into pieces called tokens. A tokenizer uses the model’s vocabulary to count those pieces. Use the same vocabulary when selecting code and when sending the finished prompt.
+The default is 512 `code-v1` subwords. Use `--encoding byte` to reproduce the historical byte counts below. A model splits text into pieces called tokens. A tokenizer uses the model’s vocabulary to count those pieces. Use the same vocabulary when selecting code and when sending the finished prompt.
 
 From the root, create a virtual environment or activate one you already use. Only the package install and first vocabulary download need network access. The download script verifies the public cl100k and o200k files and reuses verified copies.
 
@@ -25,7 +25,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install tiktoken
 python scripts/fetch_ranks.py target/ranks
-python -B -m context_mmu examples/dispatch/pkg ERR_EMPTY_BATCH --budget 160 --encoding cl100k_base --ranks-path target/ranks/cl100k_base.tiktoken
+python -B -m causal_slab select examples/dispatch/pkg ERR_EMPTY_BATCH --budget 160 --encoding cl100k_base --ranks-path target/ranks/cl100k_base.tiktoken
 ```
 
 The sample uses **128 of 160 cl100k tokens**. The byte count for this selection is still 491. The [cache guide](cache-physics.md) explains how adjacent pieces can change each other’s token IDs.

@@ -1,4 +1,20 @@
-# ContextMMU for Node
+# Causal Slab for Node
+
+When a writer changes, which claims about its output need another test? The in-process ESM SDK records the dependency and its revision. From the repository root with Node 24+, run this once with a fresh local database.
+
+```js
+import { ECS } from './bindings/node/ecs.mjs'
+const m = ECS.open('writer.db')
+try {
+  m.syncFiles({rule: 'exact'})
+  m.deriveClaim('safe', 'Reject partial writes', {dependsOn: ['repo:file:rule']})
+  console.log(m.syncFiles({rule: 'positive'}).stale_cone) // ['safe']
+} finally { m.close() }
+```
+
+Use `new ECS()` for in-memory work. Only `open` requires `node:sqlite` (Node 22.13+). Use `m.transaction(tx => { ... })` for a batch. Mutate through `tx` only and await any returned promise. The file map uses UTF-8 strings or bytes, with `null` for removals. The [SDK guide](../../docs/ecs.md) covers conflicts and sharing a file with other runtimes.
+
+## Optional Rust process client
 
 Keep one local Rust process alive while a debugging session advances. A failed turn leaves its previous prompt intact. Each client has an independent session. This ESM client needs Node 22 or newer and the built CLI. No npm packages or network connection are needed at runtime.
 

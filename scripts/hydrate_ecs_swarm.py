@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hydrate live 8-agent distributed cloud swarm results into ``lab/ecs/data_swarm.js`` and ``README.md``.
+"""Hydrate live 8-agent distributed cloud swarm results into ``lab/ecs/data_swarm.js`` and ``docs/legacy-benchmarks.md``.
 
 Usage:
     python3 scripts/hydrate_ecs_swarm.py --json bench/results/distributed_cloud_swarm.json
@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         t.write_text("window.ECS_SWARM = " + json.dumps(data, indent=2) + ";\n", encoding="utf-8")
         print(f"wrote {t}")
 
-    readmes = args.readme or [ROOT / "README.md"]
+    readmes = args.readme or [ROOT / "docs" / "legacy-benchmarks.md"]
     for rpath in readmes:
         if not rpath.is_file():
             continue

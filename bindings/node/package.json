@@ -1,7 +1,7 @@
 {
   "name": "causal-slab",
   "version": "1.0.0",
-  "description": "ECS (Epistemic Causal Slab): causal belief graph, prefix-stable slab, KV block planner and provider adapters. Zero dependencies.",
+  "description": "Causal Slab for Node.js. Track changing evidence, persist agent handoffs and plan prompt block reuse.",
   "license": "MIT",
   "author": "Michael Habib",
   "type": "module",
@@ -21,6 +21,7 @@
     "journal.mjs",
     "repo.mjs",
     "ecs.d.ts",
+    "ecs.d.mts",
     "index.mjs",
     "README.md"
   ],

@@ -1,5 +1,12 @@
 # Causal Slab changes
 
+## Causal Slab 0.3.0 · unreleased
+
+- Open a shared local SQLite WAL journal from Go, Python, Node, MCP or the HTTP service. Each write checks the previous revision. Related changes can commit together.
+- Track file and symbol digests, test evidence, rejected fixes and explicit invariants. [Follow two real applications across process restarts](docs/DOGFOODING.md).
+- Plan KV blocks with `code-v1` subwords by default. [Choose the legacy byte codec or a model tokenizer](docs/packaging.md) when comparing plans. Existing signed envelope bytes are unchanged.
+- Choose source with `python3 -m causal_slab select`. The receipt identifies the active Python or Rust backend.
+
 ## Causal Slab 0.2.0
 
 - Added the standard-library [Go SDK](sdk/go/) with revision-pinned claims, packed stale sets, verification waves, signed handovers and a context-aware HTTP client.

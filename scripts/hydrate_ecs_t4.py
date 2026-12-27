@@ -1,4 +1,4 @@
-"""Write T4 benchmark results into README.md and the lab's data_t4.js.
+"""Write T4 benchmark results into docs/legacy-benchmarks.md and the lab's data_t4.js.
 
     python3 scripts/hydrate_ecs_t4.py --json ecs_t4_gpu_benchmarks.json
     python3 scripts/hydrate_ecs_t4.py --rehearse          # local CPU counts, labelled as such
@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         data.setdefault("source", str(args.json))
     else:
         data = rehearse()
-    readmes = args.readme or [p for p in (ROOT / "README.md", ROOT / "docs" / "ecs.md") if p.exists()]
+    readmes = args.readme or [ROOT / "docs" / "legacy-benchmarks.md"]
     for rpath in readmes:
         readme = rpath.read_text(encoding="utf-8")
         if START not in readme or END not in readme:

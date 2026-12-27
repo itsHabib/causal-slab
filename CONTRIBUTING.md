@@ -6,6 +6,7 @@ Thank you for contributing! The core SDKs (`ecs/`, `context_mmu/`, and `bindings
 
 | Directory | Purpose |
 |---|---|
+| `sdk/go/` | Go SDK, SQLite journal, Git adapter and agent handoff example |
 | `ecs/` | Python `ECS` SDK, provider adapters, optional `ECS Cloud` WSGI microservice (`service.py`), and C11 acceleration kernel (`_native_ecs.c`) |
 | `bindings/node/` | Zero-dependency ESM + TypeScript SDK (`ecs.mjs`, `ecs.d.ts`) and JSON-RPC `ContextMMU` client (`index.mjs`) |
 | `context_mmu/` | Pure-Python virtual memory arena, `EpistemicGraph`, `PrefixStableSlab`, `HandoverCapsule`, and structural AST/symbol selector |
@@ -15,7 +16,19 @@ Thank you for contributing! The core SDKs (`ecs/`, `context_mmu/`, and `bindings
 
 ## Local Verification Quickstart
 
-### 1. Python SDK & Native C11 Kernel (`187`+ tests)
+### Cross-runtime handoffs
+
+Use Go 1.22+, a C compiler with SQLite development headers, Python 3.10+ with SQLite and Node 24+. Keep all three runtimes on `PATH` so integration tests exercise every writer.
+
+```sh
+(cd sdk/go && go test -race -count=1 ./...)
+python3 -B scripts/check_quickstarts.py
+python3 -B examples/multi_agent_wal_dogfood.py
+```
+
+The [dogfooding guide](docs/DOGFOODING.md) separates physical cache hits from planner estimates.
+
+### 1. Python SDK & Native C11 Kernel
 
 requires **Python 3.10+** (no external packages needed):
 
@@ -50,9 +63,9 @@ python3 -m venv /tmp/ecs-venv
 ECS_SKIP_NATIVE_BUILD=1 /tmp/ecs-venv/bin/pip install --no-build-isolation --force-reinstall .
 ```
 
-### 4. Rust Workspace & Node.js SDK (`33` Node tests)
+### 4. Rust Workspace & Node.js SDK
 
-Requires **Rust 1.85+** and **Node.js 20+** (`22+` recommended for wide-integer JSON source parsing):
+Requires **Rust 1.85+** and **Node.js 24+** for the full suite, including `node:sqlite`:
 
 ```sh
 cargo fmt --all --check

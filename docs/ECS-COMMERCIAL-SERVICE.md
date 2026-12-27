@@ -1,5 +1,7 @@
 # ECS Open-Core & Commercial Cloud Strategy (`ECS Cloud` + `Enterprise VPC Sidecar`)
 
+This is a deployment proposal. Prices and projections are examples. See the [current local storage modes](ecs.md#run-the-http-service) before enabling persistence.
+
 > **Core Product Principle — Make the Open-Source Engine Undeniably Great First:**
 > The entire **ECS (`Epistemic Causal Slab`)** data structure (`EpistemicGraph`, `PrefixStableSlab`, `HandoverCapsule`), Python & Node/TypeScript SDKs (`import ecs`, `@ecs-sdk/core`), provider adapters, and `clang -O3` Native C acceleration kernel (`ecs/_native_ecs.c` -> `libecs_native.dylib` / `.so`) are **100% MIT Open-Source and completely unrestricted locally**. There is zero local feature crippling, zero telemetry phone-home, and zero paywall in the local SDK.
 >
@@ -59,7 +61,7 @@ flowchart LR
 
 Drop-in HTTP/OpenAPI 3.1 service (`python3 -m ecs service --port 8795`) sitting between distributed agent workers and Anthropic / OpenAI / Gemini APIs:
 
-- **Privacy-First Ephemeral RAM Architecture:** Customer prompts, facts, source code slices, and claims live **strictly in isolated per-tenant process RAM** and are never written to SQLite or disk. SQLite WAL stores only `sha256(api_key)`, `sha256(client_ip)`, and daily integer op counters.
+- **Storage choice.** By default slab contents live in process memory. `--quota-db` persists quota state only. With `--db`, session state, including facts, prompts and traces, goes to a local plaintext SQLite journal. Do not use that mode for an ephemeral service.
 - **Flat Hard Caps (`$0` Uncapped Overage Risk):** Every tier enforces an atomic `BEGIN IMMEDIATE` SQLite quota transaction that refuses traffic past its daily cap with HTTP `429`:
   - **`$0 / mo` Free Developer Trial (`ecs_trl_...`):** `250` slab ops/day flat cap, up to `32` claims/slab, Native-C stale-cone invalidation (`/ingest`), and provider-aligned prompt compilation (`/compile`). Pro endpoints return HTTP `402` without burning Trial quota.
   - **`$39 / mo` Builder (`ecs_pro_...`):** `50,000` slab ops/day flat cap, unlimited claims & causal DAG depth, parallel speculative wave planner (`/speculative-plan`), HMAC-signed cross-agent `HandoverCapsule` compilation (`/handover`), and exact KV block-hash + USD savings telemetry (`/kv-plan`).
