@@ -118,8 +118,12 @@ class ECS:
                 raise ValueError("Anthropic uses content block boundaries (omit page_size or pass page_size=1)")
             self.profile = CachePhysicsProfile("anthropic")
         else:
-            self.profile = CachePhysicsProfile(profile, page_size=64 if page_size is None else page_size)
-        eff_block_size = self.profile.page_size if self.profile.page_size > 1 else (page_size if page_size and page_size > 1 else 64)
+            # The provider simulator accepts only its discrete page sizes.
+            # The local block planner also accepts custom sizes from other SDKs.
+            self.profile = CachePhysicsProfile(profile, page_size=page_size if page_size in (1, 16, 64, 128) else 64)
+        eff_block_size = self.profile.page_size if self.profile.page_size > 1 else 64
+        if page_size is not None and (self.profile.provider != "anthropic" or page_size != 1):
+            eff_block_size = page_size
         self.graph = EpistemicGraph()
         self.slab = PrefixStableSlab(profile=self.profile, tokenizer=self.tokenizer, session_id=self.session_id)
         if compute is not None and cache_salt and compute.planner.cache_salt != cache_salt:

@@ -10,9 +10,17 @@ import re
 from typing import Sequence
 
 from context_mmu.physics import token_lcp
-from context_mmu.tokenizer import ByteTokenizer, TiktokenBPE, Tokenizer
+from context_mmu.tokenizer import ByteTokenizer, TiktokenBPE as _LocalBPE, Tokenizer
 
 __all__ = ["ByteTokenizer", "CodeTokenizer", "TiktokenBPE", "Tokenizer"]
+
+
+class TiktokenBPE(_LocalBPE):
+    """Use explicitly provided, digest-checked local ranks. Never fetch a vocabulary."""
+
+    def __init__(self, kind, ranks_path):
+        super().__init__(kind, ranks_path)
+        self.id = "tiktoken:" + kind
 
 
 # Ordered alternatives define code-v1 across Python, Go and Node. The final

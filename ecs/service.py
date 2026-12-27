@@ -1677,6 +1677,8 @@ class ECSCloudService:
                 frozen_prefix_tokens=frozen_tokens,
                 remember=remember,
             )
+            if remember:
+                mem._prefix = plan.block_hashes[:frozen_tokens // plan.block_size]
             plan_us = round((time.perf_counter_ns() - t0_ns) / 1000.0, 2)
 
         eff_tokens = max(64, plan.total_tokens)

@@ -14,7 +14,8 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-from typing import TYPE_CHECKING
+from time import monotonic, sleep
+from typing import TYPE_CHECKING, NamedTuple
 
 from context_mmu.arena import PromptBlock
 from context_mmu.epistemic import DerivedClaimNode, FactNode, HypothesisNode, InvariantNode, content_hash
@@ -58,11 +59,29 @@ class Journal:
         self.path = str(Path(path).absolute())
         self.session = session
         self.revision = 0
-        # Request private permissions for new files; never change existing permissions.
-        fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
-        os.close(fd)
+        self.checksum = None
+        # Never close a raw descriptor on an *existing* database: doing so
+        # can release another SQLite connection's advisory locks on POSIX.
+        try:
+            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+        except FileExistsError:
+            if not Path(self.path).is_file():
+                raise ValueError("Expected a regular database file")
+        else:
+            os.close(fd)
         with self.connect() as db:
-            if db.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
+            deadline = monotonic() + 5
+            while True:
+                try:
+                    mode = db.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+                    break
+                except sqlite3.OperationalError as error:
+                    # First opens can collide upgrading a shared lock, even
+                    # with busy_timeout. Never retry a failed application write.
+                    if str(error) != "database is locked" or monotonic() >= deadline:
+                        raise
+                    sleep(0.01)
+            if mode != "wal":
                 raise ValueError("This filesystem does not support SQLite WAL")
             db.execute(_SCHEMA)
 
@@ -72,19 +91,26 @@ class Journal:
             db.execute("PRAGMA synchronous=FULL")
             yield db
 
+    def _head(self, db):
+        row = db.execute("SELECT revision, snapshot, sha256 " + _LATEST, (self.session,)).fetchone()
+        if not row:
+            return 0, None, None
+        rev, raw, checksum = row
+        if type(rev) is not int or rev < 1 or not isinstance(raw, str) or _digest(raw) != checksum:
+            raise InvalidSnapshot("Journal checksum mismatch or invalid revision")
+        if rev == self.revision and checksum != self.checksum:
+            raise InvalidSnapshot("Journal revision changed in place")
+        return row
+
     def current(self) -> bool:
         with self.connect() as db:
-            row = db.execute("SELECT revision " + _LATEST, (self.session,)).fetchone()
-            return (row[0] if row else 0) == self.revision
+            return self._head(db)[0] == self.revision
 
     def load(self) -> dict | None:
         with self.connect() as db:
-            row = db.execute("SELECT revision, snapshot, sha256 " + _LATEST, (self.session,)).fetchone()
-        if row is None:
+            rev, raw, checksum = self._head(db)
+        if rev == 0:
             return None
-        rev, raw, checksum = row
-        if not isinstance(raw, str) or _digest(raw) != checksum:
-            raise InvalidSnapshot("Journal checksum mismatch")
         try:
             data = json.loads(raw)
             if (type(data["version"]) is not int or data["version"] != 1 or
@@ -93,6 +119,7 @@ class Journal:
                 raise InvalidSnapshot("Inconsistent journal header or unsupported format")
         except (KeyError, TypeError, json.JSONDecodeError) as exc:
             raise InvalidSnapshot("Invalid journal header") from exc
+        self.checksum = checksum
         return data
 
     def append(self, mem: ECS, *, changed: bool = True) -> None:
@@ -104,16 +131,17 @@ class Journal:
         with self.connect() as db:
             if changed:
                 db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT revision " + _LATEST, (self.session,)).fetchone()
-            actual = row[0] if row else 0
+            actual, _, _ = self._head(db)
             if actual != self.revision:
                 raise StoreConflict(f"Expected journal revision {self.revision}, found {actual}. "
                                     "Refresh and check your dependencies before retrying.")
             if changed:
-                db.execute("INSERT INTO slab_journal(session,revision,snapshot,sha256) VALUES(?,?,?,?)",
-                           (self.session, revision, raw, checksum))
+                write = db.execute("INSERT INTO slab_journal(session,revision,snapshot,sha256) VALUES(?,?,?,?)",
+                                   (self.session, revision, raw, checksum))
+                if write.rowcount != 1:
+                    raise InvalidSnapshot("Expected exactly one journal append")
                 db.commit()
-                self.revision = revision
+                self.revision, self.checksum = revision, checksum
 
 
 def _codec_id(tokenizer) -> str:
@@ -157,6 +185,14 @@ def _refs(rows):
 
 def _restore_graph(mem: ECS, data: dict) -> None:
     g = mem.graph
+    seen = set()
+    for group in ("facts", "invariants", "hypotheses", "claims"):
+        if not isinstance(data[group], list):
+            raise InvalidSnapshot("Expected a list of graph nodes")
+        for node in data[group]:
+            if node["id"] in seen:
+                raise InvalidSnapshot("Duplicate graph node")
+            seen.add(node["id"])
     for f in data["facts"]:
         if content_hash(f["content"]) != f["source_hash"]:
             raise InvalidSnapshot("Invalid fact digest")
@@ -191,6 +227,8 @@ def _restore_graph(mem: ECS, data: dict) -> None:
     order = TopologicalSorter()
     for c in g.claims():
         order.add(c.id, *(dep for dep, _ in c.requires))
+        if any(rev > (g.current_revision(dep) or 0) for dep, rev in c.requires):
+            raise InvalidSnapshot("Missing or future dependency")
         if not c.is_stale:
             g._validate_claim_dependencies(c.requires)
     order.prepare()
@@ -198,6 +236,8 @@ def _restore_graph(mem: ECS, data: dict) -> None:
 
 def _restore_runtime(mem: ECS, rt: dict) -> None:
     s, planner = mem.slab, mem.compute.planner
+    if not isinstance(rt["sdk"], str) or not rt["sdk"]:
+        raise InvalidSnapshot("Missing runtime identifier")
     if rt["sdk"] != "python":
         # Renderers differ. Carry exact graph pins across SDKs, never another
         # SDK's estimate of what this renderer has cached.
@@ -220,8 +260,12 @@ def _restore_runtime(mem: ECS, rt: dict) -> None:
         prior = "".join(fenced(b.content) for b in (*s._l0, *s._l1, *s._tail))
         s._physics.previous = tuple(mem.tokenizer.encode(prior))
     planner._previous = tuple(rt["previous"])
+    if any(not isinstance(h, str) or len(h) != 64 or len(bytes.fromhex(h)) != 32 for h in planner._previous):
+        raise InvalidSnapshot("Invalid KV digest")
     planner._previous_packed = "".join(planner._previous).encode("ascii")
     mem._prefix = tuple(rt["prefix"]) if rt["prefix"] is not None else None
+    if mem._prefix is not None and mem._prefix != planner._previous[:len(mem._prefix)]:
+        raise InvalidSnapshot("Invalid frozen prefix")
 
 
 def open_slab(cls, path, *, session_id="root", budget_tokens=None, page_size=None, profile=None,
@@ -232,8 +276,16 @@ def open_slab(cls, path, *, session_id="root", budget_tokens=None, page_size=Non
         for name, arg in (("budget_tokens", budget_tokens), ("page_size", page_size), ("cache_salt", cache_salt)):
             if arg is not None and data.get(name) != arg:
                 raise ValueError(f"Cannot change {name} for an existing session")
-        saved_profile = CachePhysicsProfile(**data["profile"]) if "profile" in data else CachePhysicsProfile(
-            "vllm_paged", page_size=data["page_size"])
+        try:
+            page_size = data["page_size"]
+            if (type(page_size) is not int or not 1 <= page_size <= 65536 or
+                    type(data["budget_tokens"]) is not int or data["budget_tokens"] < 1 or
+                    not isinstance(data["cache_salt"], str) or not isinstance(data["tokenizer"], str)):
+                raise InvalidSnapshot("Invalid planner options")
+            saved_profile = (CachePhysicsProfile(**data["profile"]) if "profile" in data else
+                             CachePhysicsProfile("vllm_paged", page_size=page_size if page_size in (1, 16, 64, 128) else 64))
+        except (TypeError, KeyError, ValueError) as exc:
+            raise InvalidSnapshot("Invalid journal configuration") from exc
         if profile is not None and profile not in (saved_profile, saved_profile.provider):
             raise ValueError("Cannot change profile for an existing session")
         profile = saved_profile
@@ -256,7 +308,15 @@ def open_slab(cls, path, *, session_id="root", budget_tokens=None, page_size=Non
     return mem
 
 
-def checkpoint(mem: ECS) -> tuple:
+class _Checkpoint(NamedTuple):
+    graph: tuple
+    slab: tuple
+    planner: object
+    prefix: tuple | None
+    turn: int
+
+
+def checkpoint(mem: ECS) -> _Checkpoint:
     """Copy mutable containers, sharing all immutable nodes and prompt blocks."""
     g, s = mem.graph, mem.slab
     graph = (g._facts.copy(), g._invariants.copy(), g._hypotheses.copy(), g._claims.copy(),
@@ -264,19 +324,19 @@ def checkpoint(mem: ECS) -> tuple:
     slab = (s._l1.copy(), s._tail.copy(), s._live.copy(), s._versions.copy(), s._staged.copy(),
             s._dead_tokens, s._tail_history_tokens, s._cumulative_delta_tax_pct, s._turn_index,
             s._compaction_count, copy(s._physics), s.page_align_frozen)
-    return graph, slab, copy(mem.compute.planner), mem._prefix
+    return _Checkpoint(graph, slab, copy(mem.compute.planner), mem._prefix, s._turn_index)
 
 
-def rollback(mem: ECS, state: tuple) -> None:
+def rollback(mem: ECS, state: _Checkpoint) -> None:
     g, s = mem.graph, mem.slab
-    graph, slab, mem.compute.planner, mem._prefix = state
+    graph, slab, mem.compute.planner, mem._prefix, _ = state
     g._facts, g._invariants, g._hypotheses, g._claims, g._dependents, g._fact_requires = graph
     (s._l1, s._tail, s._live, s._versions, s._staged, s._dead_tokens, s._tail_history_tokens,
      s._cumulative_delta_tax_pct, s._turn_index, s._compaction_count, s._physics, s.page_align_frozen) = slab
 
 
-def modified(mem: ECS, state: tuple) -> bool:
-    graph, slab, planner, prefix = state
+def modified(mem: ECS, state: _Checkpoint) -> bool:
+    graph, slab, planner, prefix, turn = state
     g = mem.graph
-    return (slab[8] != mem.slab._turn_index or planner._previous != mem.compute.planner._previous
+    return (turn != mem.slab._turn_index or planner._previous != mem.compute.planner._previous
             or prefix != mem._prefix or graph[:4] != (g._facts, g._invariants, g._hypotheses, g._claims))

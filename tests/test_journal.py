@@ -100,6 +100,70 @@ class JournalTests(unittest.TestCase):
             with self.assertRaisesRegex(InvalidSnapshot, "checksum"):
                 ECS.open(self.path)
 
+    def test_insert_ignored_or_head_overwritten_never_returns_success(self):
+        mem = ECS.open(self.path)
+        mem.observe_fact("x", "one")
+        with closing(sqlite3.connect(self.path, isolation_level=None)) as db:
+            db.execute("CREATE TRIGGER skip BEFORE INSERT ON slab_journal BEGIN SELECT RAISE(IGNORE); END")
+            with self.assertRaisesRegex(InvalidSnapshot, "append"):
+                mem.observe_fact("x", "two")
+            self.assertEqual(mem.store_revision, 1)
+            self.assertEqual(mem.graph.get_fact("x").full_content, "one")
+            db.execute("DROP TRIGGER skip")
+            db.execute("UPDATE slab_journal SET snapshot = 'bad' WHERE revision = 1")
+            with self.assertRaisesRegex(InvalidSnapshot, "checksum"):
+                mem.refresh()
+            with self.assertRaisesRegex(InvalidSnapshot, "checksum"):
+                mem.pin_invariant("y", "bad")
+            self.assertIsNone(mem.graph.get_invariant("y"))
+
+    def test_simultaneous_first_opens_have_one_winner_and_no_silent_retry(self):
+        # External process barrier: both workers see revision zero before starting their writes.
+        code = """
+from causal_slab import ECS, StoreConflict
+import sys
+m = ECS.open(sys.argv[1])
+print(m.store_revision, flush=True)
+key = input()
+try:
+    m.observe_fact(key, 'present')
+    print('won')
+except StoreConflict:
+    assert m.graph.get_fact(key) is None and m.store_revision == 0
+    print('lost')
+"""
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            procs = [stack.enter_context(subprocess.Popen(
+                [sys.executable, "-B", "-c", code, str(self.path)], text=True,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)) for _ in range(2)]
+            for proc in procs:
+                self.assertEqual(proc.stdout.readline().strip(), "0")
+            for index, proc in enumerate(procs):
+                print(f"worker-{index}", file=proc.stdin, flush=True)
+            outcomes = []
+            for proc in procs:
+                out, err = proc.communicate(timeout=15)
+                self.assertEqual(proc.returncode, 0, err)
+                outcomes.append(out.strip())
+        self.assertCountEqual(outcomes, ["won", "lost"])
+        with ECS.open(self.path) as m:
+            self.assertEqual(m.store_revision, 1)
+            self.assertEqual([f.id for f in m.graph.facts()], ["worker-" + str(outcomes.index("won"))])
+
+    def test_foreign_block_size_and_durable_codec(self):
+        from causal_slab import CodeTokenizer, ByteTokenizer
+        for codec in (CodeTokenizer(), ByteTokenizer()):
+            name = type(codec).__name__
+            with ECS.open(self.path, session_id=name, page_size=8, tokenizer=codec) as m:
+                m.observe_fact("x", "check 32 tokens")
+                turn = m.step_prompt()
+            with ECS.open(self.path, session_id=name) as peer:
+                self.assertIs(type(peer.tokenizer), type(codec))
+                self.assertEqual(peer.compute.planner.block_size, 8)
+                self.assertEqual(peer.step_prompt().kv.reused_vram_blocks, len(turn.kv.block_hashes))
+        self.assertIs(type(ECS().tokenizer), CodeTokenizer)
+
     def test_process_death_keeps_last_commit_and_discards_unfinished_work(self):
         self.child("""
 import os, sqlite3, sys
