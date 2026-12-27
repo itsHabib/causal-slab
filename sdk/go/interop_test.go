@@ -13,7 +13,13 @@ import (
 	ecs "github.com/itsHabib/causal-slab/sdk/go"
 )
 
+type codeVector struct {
+	CodeIDs    []uint32 `json:"code_ids"`
+	CodeHashes []string `json:"code_hashes"`
+}
+
 type pythonVector struct {
+	codeVector
 	Graph struct {
 		Facts      []ecs.FactNode
 		Invariants []struct{ ID, Predicate string }
@@ -34,6 +40,7 @@ type pythonVector struct {
 }
 
 type nodeVector struct {
+	codeVector
 	Hashes, Stale           []string
 	TokenHashes             []string `json:"token_hashes"`
 	Prompt, Hash, Signature string
@@ -97,9 +104,21 @@ func TestCrossLanguageGolden(t *testing.T) {
 
 	key := []byte("ecs-interop-fixture")
 	corpus := sha256.New()
-	blocks := 0
+	codeCorpus := sha256.New()
+	blocks, codeBlocks, tokens := 0, 0, 0
 	for i, py := range python {
 		js := node[i]
+		code, err := ecs.NewKVBlockTablePlanner(py.Size, py.Salt)
+		coreOK(t, err)
+		ids := ecs.CodeTokenizer{}.Encode(py.Prompt)
+		full := code.BlockHashes(py.Prompt)
+		if !slices.Equal(ids, py.CodeIDs) || !slices.Equal(ids, js.CodeIDs) ||
+			!slices.Equal(full, py.CodeHashes) || !slices.Equal(full, js.CodeHashes) {
+			t.Fatalf("code-v1 IDs or hashes mismatch at witness %d", i+1)
+		}
+		fmt.Fprintln(codeCorpus, ids, full)
+		codeBlocks += len(full)
+		tokens += len(ids)
 		planner, err := ecs.NewKVBlockTablePlanner(py.Size, py.Salt, ecs.ByteTokenizer{})
 		coreOK(t, err)
 		hashes := planner.Plan(py.Prompt, 0).BlockHashes
@@ -139,5 +158,10 @@ func TestCrossLanguageGolden(t *testing.T) {
 	if got := fmt.Sprintf("%x", corpus.Sum(nil)); got != golden {
 		t.Fatalf("golden corpus changed: %s", got)
 	}
+	const subwords = "353cc432856e4c2f48ed22045580f88eb6fd582a3d6917d6d97b264835db4449"
+	if got := fmt.Sprintf("%x", codeCorpus.Sum(nil)); got != subwords {
+		t.Fatalf("code-v1 corpus changed: %s", got)
+	}
+	t.Logf("code-v1: %d tokens, %d full blocks, digest %x", tokens, codeBlocks, codeCorpus.Sum(nil))
 	t.Logf("seed 2026122701, %d DAGs, %d full KV blocks, %d signed envelopes", len(node), blocks, 2*len(node))
 }

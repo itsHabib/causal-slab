@@ -7,6 +7,7 @@ import { ByteTokenizer, ECS, KVBlockTablePlanner } from '../../../bindings/node/
 const rows = JSON.parse(readFileSync(0, 'utf8'));
 const results = rows.map(({ graph, slab_id, prompt, size, salt, tokens, capsule }) => {
   const planner = new KVBlockTablePlanner({ tokenizer: new ByteTokenizer(), pageSize: size, cacheSalt: salt });
+  const code = new KVBlockTablePlanner({ pageSize: size, cacheSalt: salt });
   const mem = new ECS({ tokenizer: new ByteTokenizer(), sessionId: slab_id, budgetTokens: 65536 });
   for (const { id, predicate } of graph.invariants) mem.pinInvariant(id, predicate);
   for (const { id, content } of graph.facts) mem.observeFact(id, content);
@@ -20,6 +21,7 @@ const results = rows.map(({ graph, slab_id, prompt, size, salt, tokens, capsule 
     .update([slab_id, capsule.issued_at_utc, hash, count].join('|'), 'utf8').digest('hex');
   return {
     hashes: planner.blockHashes(prompt),
+    code_ids: Array.from(code.tokenizer.encode(prompt)), code_hashes: code.blockHashes(prompt),
     token_hashes: planner.blockHashes(Uint32Array.from(tokens)),
     stale: [...handover.staleInvalidatedIds].sort(),
     prompt: handover.renderedPrompt,

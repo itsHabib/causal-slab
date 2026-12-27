@@ -3,12 +3,18 @@
 package ecs_test
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	ecs "github.com/itsHabib/causal-slab/sdk/go"
 	"github.com/itsHabib/causal-slab/sdk/go/repobridge"
@@ -134,5 +140,98 @@ func TestNamedWALCodecs(t *testing.T) {
 		if err := m.Close(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Each process opens revision one before any process can write revision two.
+// No ordering assumptions or sleeps. The two losers have to re-read the graph.
+func TestMixedWriterConflict(t *testing.T) {
+	if err := exec.Command("node", "-e", "require('node:sqlite')").Run(); err != nil {
+		t.Skip("requires node:sqlite")
+	}
+	path := filepath.Join(t.TempDir(), "mixed.db")
+	m, err := ecs.Open(path)
+	coreOK(t, err)
+	defer m.Close()
+	_, err = m.ObserveFact("owner", "none")
+	coreOK(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	type contender struct {
+		stdin io.WriteCloser
+		lines *bufio.Reader
+		cmd   *exec.Cmd
+	}
+	start := func(name string, args ...string) contender {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, name, append(args, path)...)
+		cmd.Dir = "../.."
+		cmd.Stderr = os.Stderr
+		in, err := cmd.StdinPipe()
+		coreOK(t, err)
+		out, err := cmd.StdoutPipe()
+		coreOK(t, err)
+		coreOK(t, cmd.Start())
+		t.Cleanup(func() {
+			if cmd.ProcessState == nil {
+				_ = cmd.Wait()
+			}
+		})
+		reader := bufio.NewReader(out)
+		ready, err := reader.ReadString('\n')
+		coreOK(t, err)
+		if strings.TrimSpace(ready) != "1" {
+			t.Fatalf("%s opened the wrong revision: %q", name, ready)
+		}
+		return contender{in, reader, cmd}
+	}
+	py := start("python3", "-B", "-c", `
+from causal_slab import ECS, StoreConflict
+import sys
+with ECS.open(sys.argv[1]) as m:
+    print(m.store_revision, flush=True)
+    sys.stdin.read()
+    try:
+        m.observe_fact("owner", "python")
+        print("python")
+    except StoreConflict:
+        assert m.graph.get_fact("owner").full_content == "none"
+        assert m.refresh() == 2
+        print("conflict")
+`)
+	js := start("node", "--input-type=module", "-e", `
+import {ECS, StoreConflict} from './bindings/node/ecs.mjs';
+import {readFileSync} from 'node:fs';
+const m = ECS.open(process.argv[1]);
+console.log(m.storeRevision);
+readFileSync(0);
+try {
+  m.observeFact('owner', 'node');
+  console.log('node');
+} catch (e) {
+  if (!(e instanceof StoreConflict) || m.graph.getFact('owner').content !== 'none' || m.refresh() !== 2) throw e;
+  console.log('conflict');
+} finally { m.close(); }
+`)
+	coreOK(t, py.stdin.Close())
+	coreOK(t, js.stdin.Close())
+	var wins []string
+	if _, err := m.ObserveFact("owner", "go"); err == nil {
+		wins = append(wins, "go")
+	} else if !errors.Is(err, ecs.ErrStoreConflict) || m.StoreRevision() != 1 {
+		t.Fatalf("unexpected writer outcome: %v", err)
+	}
+	for _, child := range []contender{py, js} {
+		out, err := io.ReadAll(child.lines)
+		coreOK(t, err)
+		coreOK(t, child.cmd.Wait())
+		if result := strings.TrimSpace(string(out)); result != "conflict" {
+			wins = append(wins, result)
+		}
+	}
+	coreOK(t, m.Refresh())
+	facts, _, _ := m.Snapshot()
+	if len(wins) != 1 || len(facts) != 1 || facts[0].Content != wins[0] || facts[0].Rev != 2 || m.StoreRevision() != 2 {
+		t.Fatalf("expected exactly one durable winner: wins=%v facts=%v head=%d", wins, facts, m.StoreRevision())
 	}
 }

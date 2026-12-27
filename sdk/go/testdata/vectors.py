@@ -65,10 +65,12 @@ def vectors(service):
         size = (16, 31, 64, 128)[n % 4]
         salt = f"tenant:{n}/π" if n % 3 else ""
         planner = KVBlockTablePlanner(block_size=size, cache_salt=salt, tokenizer=ByteTokenizer())
+        code = KVBlockTablePlanner(block_size=size, cache_salt=salt)
         tokens = [0, 255, 65536, 2**32 - 1] + [rng.getrandbits(32) for _ in range(3 * size)]
         yield {
             "graph": graph, "slab_id": sid, "prompt": prompt, "size": size, "salt": salt,
             "hashes": planner.plan(prompt).block_hashes,
+            "code_ids": code.tokenizer.encode(prompt), "code_hashes": code.plan(prompt).block_hashes,
             "tokens": tokens, "token_hashes": planner.hash_blocks(tokens)[0],
             "waves": compiled["pro_telemetry"]["speculative_waves"], "capsule": capsule,
         }
