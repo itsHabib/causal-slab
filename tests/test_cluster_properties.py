@@ -201,6 +201,9 @@ class ReplicaTests(unittest.TestCase):
 
     def test_wrong_snapshot_and_incomplete_packets_fail_atomically(self):
         mem = graph_fixture()
+        for bad_slab in ("", " ", ".", "..", "a/b", "a\\b"):
+            with self.assertRaises(ValueError):
+                ShardReplica(bad_slab, mem.graph)
         writer = ShardReplica("s", mem.graph, writer=True)
         peer = ShardReplica("s", mem.graph)
         packet = writer.invalidate("f")

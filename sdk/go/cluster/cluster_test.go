@@ -153,6 +153,11 @@ func graphFixture(t *testing.T) *ecs.EpistemicGraph {
 
 func TestFencedGossip(t *testing.T) {
 	g := graphFixture(t)
+	for _, badSlab := range []string{"", " ", ".", "..", "a/b", `a\b`} {
+		if _, err := cluster.NewShardReplica(badSlab, g, false); err == nil {
+			t.Fatalf("accepted invalid replica slab ID %q", badSlab)
+		}
+	}
 	writer, err := cluster.NewShardReplica("s", g, true)
 	check(t, err)
 	peer, err := cluster.NewShardReplica("s", g, false)

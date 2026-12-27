@@ -239,7 +239,7 @@ func (c *CloudClient) Ingest(ctx context.Context, slabID string, facts []FactNod
 				return nil, ErrStaleClaim
 			}
 			for _, pin := range claim.Requires {
-				if !validText(pin.ID) || pin.Rev < 1 {
+				if !validNodeID(pin.ID) || pin.Rev < 1 {
 					return nil, ErrStaleRevision
 				}
 			}

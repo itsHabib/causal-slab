@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // ErrBudgetExceeded means a mandatory part of a prompt would be lost.
@@ -134,8 +135,8 @@ func (c HandoverCapsule) render() string {
 // Remaining space goes to whole facts in ID order, then valid claims in
 // descending revision order. The budget includes headers and line breaks.
 func (g *EpistemicGraph) Handover(capsuleID string, budgetTokens int) (HandoverCapsule, error) {
-	if !validText(capsuleID) {
-		return HandoverCapsule{}, errors.New("ecs: missing capsule id")
+	if !validText(capsuleID) || strings.ContainsAny(capsuleID, "\r\n]") {
+		return HandoverCapsule{}, errors.New("ecs: invalid capsule id")
 	}
 	g.mu.RLock()
 	defer g.mu.RUnlock()
@@ -212,10 +213,12 @@ func (c HandoverCapsule) canonicalHash() (string, error) {
 	for i, v := range c.ValidClaims {
 		claims[i] = [2]any{v.ID, v.Rev}
 	}
+	stale := make([]string, len(c.StaleInvalidatedIDs))
+	copy(stale, c.StaleInvalidatedIDs)
 	payload := map[string]any{
 		"capsule_id": c.CapsuleID, "budget_tokens": c.BudgetTokens, "total_tokens": c.TotalTokens,
 		"rendered_prompt": c.RenderedPrompt, "invariants": inv, "ruled_out": ruled,
-		"fact_revisions": facts, "valid_claims": claims, "stale_invalidated_ids": c.StaleInvalidatedIDs,
+		"fact_revisions": facts, "valid_claims": claims, "stale_invalidated_ids": stale,
 	}
 	var raw bytes.Buffer
 	enc := json.NewEncoder(&raw)
@@ -259,6 +262,19 @@ func CapsuleHMAC(key []byte, slabID, issuedAtUTC, capsuleHash string, totalToken
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+func hasReservedFactLine(content string) bool {
+	lines := strings.Split(content, "\n")
+	for _, line := range lines[1:] {
+		line = strings.TrimSuffix(line, "\r")
+		if line == "[VERIFIED_CLAIMS]" || line == "[NEXT_FALSIFIABLE_PROBE]" || line == "[/HANDOVER_CAPSULE]" ||
+			strings.HasPrefix(line, "[STALE_INVALIDATED] ") ||
+			(strings.HasPrefix(line, "FACT ") && strings.Contains(line, "@r") && strings.Contains(line, " [LOD")) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c HandoverCapsule) checkedHash() (string, error) {
 	invalid := errors.New("ecs: capsule metadata does not match the prompt")
 	if c.TotalTokens != len(c.RenderedPrompt) || !validText(c.RenderedPrompt) {
@@ -273,17 +289,56 @@ func (c HandoverCapsule) checkedHash() (string, error) {
 		}
 		return digest(c.RenderedPrompt), nil
 	}
-	if c.TotalTokens > c.BudgetTokens || len(c.LiveFacts) != len(c.FactRevisions) {
+	if !validText(c.CapsuleID) || strings.ContainsAny(c.CapsuleID, "\r\n]") ||
+		c.TotalTokens > c.BudgetTokens || len(c.LiveFacts) != len(c.FactRevisions) {
 		return "", invalid
 	}
+	for _, inv := range c.Invariants {
+		if !validNodeID(inv.ID) || inv.Rev < 1 || !validText(inv.PredicateDesc) || inv.PinHash != digest(inv.PredicateDesc) {
+			return "", invalid
+		}
+	}
+	for _, r := range c.RuledOut {
+		if !validNodeID(r.ID) || r.Rev < 1 || !validText(r.FalsifyingTrace) || !utf8.ValidString(r.Description) ||
+			strings.ContainsAny(r.Description, "\r\n") || strings.Contains(r.Description, " | trace=") {
+			return "", invalid
+		}
+		for _, ref := range r.EvidenceRefs {
+			if !validNodeID(ref.ID) || ref.Rev < 1 {
+				return "", invalid
+			}
+		}
+	}
 	for i, f := range c.LiveFacts {
-		if f.AtomID != c.FactRevisions[i].ID {
+		rev := c.FactRevisions[i]
+		if !validNodeID(f.AtomID) || f.AtomID != rev.ID || rev.Rev < 1 || f.Level < 0 ||
+			f.Content == "" || !utf8.ValidString(f.Content) || hasReservedFactLine(f.Content) {
 			return "", invalid
 		}
 	}
 	for _, v := range c.ValidClaims {
 		// The Python service elides status for valid claims.
-		if v.Status != "" && v.Status != ClaimValid {
+		if !validNodeID(v.ID) || v.Rev < 1 || !validText(v.Claim) || strings.ContainsAny(v.Claim, "\r\n") ||
+			(v.Status != "" && v.Status != ClaimValid) || len(v.Requires) == 0 {
+			return "", invalid
+		}
+		for _, pin := range v.Requires {
+			if !validNodeID(pin.ID) || pin.Rev < 1 {
+				return "", invalid
+			}
+		}
+	}
+	for _, id := range c.StaleInvalidatedIDs {
+		if !validNodeID(id) {
+			return "", invalid
+		}
+	}
+	if p := c.NextProbe; p != nil {
+		if !validNodeID(p.ProbeID) || strings.ContainsAny(p.ProbeID, " \t") ||
+			(p.TargetHypothesisID != "" && (!validNodeID(p.TargetHypothesisID) || strings.ContainsAny(p.TargetHypothesisID, " \t"))) ||
+			!validText(p.Action) || strings.ContainsAny(p.Action, "\r\n") || strings.Contains(p.Action, " | expect=") ||
+			!validText(p.ExpectedSignal) || strings.ContainsAny(p.ExpectedSignal, "\r\n") || strings.Contains(p.ExpectedSignal, " | falsifies_if=") ||
+			!validText(p.FalsifiesIf) || strings.ContainsAny(p.FalsifiesIf, "\r\n") {
 			return "", invalid
 		}
 	}

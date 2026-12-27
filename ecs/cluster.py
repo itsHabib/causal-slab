@@ -148,6 +148,16 @@ def _check_epoch(value: int) -> None:
         raise ValueError("epoch must be an unsigned 64-bit integer")
 
 
+def _valid_slab_id(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and value not in (".", "..")
+        and "/" not in value
+        and "\\" not in value
+    )
+
+
 @dataclass(frozen=True)
 class InvalidationGossip:
     """Cumulative bitmap of sorted claim IDs followed by sorted fact IDs.
@@ -163,7 +173,7 @@ class InvalidationGossip:
 
     def __post_init__(self) -> None:
         _check_epoch(self.epoch)
-        if (not self.epoch or not isinstance(self.slab_id, str) or not self.slab_id
+        if (not self.epoch or not _valid_slab_id(self.slab_id)
                 or not isinstance(self.graph_hash, str) or not _DIGEST.fullmatch(self.graph_hash)
                 or not isinstance(self.words, tuple) or not self.words
                 or any(type(w) is not int or not 0 <= w <= _UINT64_MAX for w in self.words)):
@@ -219,7 +229,7 @@ class ShardReplica:
     """
 
     def __init__(self, slab_id: str, graph: EpistemicGraph, *, writer: bool = False) -> None:
-        if not isinstance(slab_id, str) or not slab_id.strip() or "/" in slab_id:
+        if not _valid_slab_id(slab_id):
             raise ValueError("slab_id must be a non-empty path segment")
         if type(writer) is not bool:
             raise ValueError("writer must be a boolean")

@@ -86,11 +86,15 @@ func marked(words []uint64, i int) bool {
 	return words[i/64]&(1<<uint(i%64)) != 0
 }
 
+func validSlabSegment(id string) bool {
+	return utf8.ValidString(id) && strings.TrimSpace(id) != "" && id != "." && id != ".." && !strings.ContainsAny(id, "/\\")
+}
+
 // NewShardReplica copies a snapshot. All replicas for one generation must
 // start with the same slabID and graph. Install a new generation with a
 // fresh slabID after re-verifying claims.
 func NewShardReplica(slabID string, graph *ecs.EpistemicGraph, writer bool) (*ShardReplica, error) {
-	if graph == nil || !utf8.ValidString(slabID) || strings.TrimSpace(slabID) == "" || strings.Contains(slabID, "/") {
+	if graph == nil || !validSlabSegment(slabID) {
 		return nil, errors.New("cluster: expected a graph and a non-empty slab ID path segment")
 	}
 	facts, claims, invariants, ledger := graph.SnapshotWithRuledOut()

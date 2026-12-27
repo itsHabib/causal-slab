@@ -27,7 +27,7 @@ type Revision struct {
 }
 
 func (r Revision) MarshalJSON() ([]byte, error) {
-	if !validText(r.ID) || r.Rev < 1 {
+	if !validNodeID(r.ID) || r.Rev < 1 {
 		return nil, fmt.Errorf("ecs: invalid revision %q@r%d", r.ID, r.Rev)
 	}
 	return json.Marshal([2]any{r.ID, r.Rev})
@@ -48,7 +48,7 @@ func (r *Revision) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(pair[1], &v.Rev); err != nil {
 		return err
 	}
-	if !validText(v.ID) || v.Rev < 1 {
+	if !validNodeID(v.ID) || v.Rev < 1 {
 		return errors.New("ecs: invalid revision")
 	}
 	*r = v
@@ -144,8 +144,8 @@ type PackedDAG struct {
 func NewPackedDAG(claims []DerivedClaimNode) (*PackedDAG, error) {
 	d := &PackedDAG{}
 	for _, c := range claims {
-		if _, ok := d.index[c.ID]; ok || !validText(c.ID) {
-			return nil, fmt.Errorf("ecs: duplicate or empty claim id %q", c.ID)
+		if _, ok := d.index[c.ID]; ok || !validNodeID(c.ID) {
+			return nil, fmt.Errorf("ecs: duplicate or invalid claim id %q", c.ID)
 		}
 		if err := d.replace(DerivedClaimNode{}, c); err != nil {
 			return nil, err
@@ -179,7 +179,7 @@ func (d *PackedDAG) replace(old, c DerivedClaimNode) error {
 	}
 	for _, ref := range c.Requires {
 		i, known := d.index[ref.ID]
-		if !validText(ref.ID) || ref.ID == c.ID || known && downstream.has(i) {
+		if !validNodeID(ref.ID) || ref.ID == c.ID || known && downstream.has(i) {
 			return fmt.Errorf("ecs: invalid or cyclic dependency %q -> %q", ref.ID, c.ID)
 		}
 	}
@@ -217,6 +217,10 @@ func NewEpistemicGraph() *EpistemicGraph { return &EpistemicGraph{} }
 
 func validText(s string) bool { return utf8.ValidString(s) && strings.TrimSpace(s) != "" }
 
+func validNodeID(s string) bool {
+	return validText(s) && !strings.Contains(s, "@r") && !strings.ContainsAny(s, ",[]|\r\n")
+}
+
 func (g *EpistemicGraph) revision(id string) int {
 	return max(g.facts[id].Rev, g.invariants[id].Rev, g.claims[id].Rev, g.ruledOut[id].Rev)
 }
@@ -231,8 +235,8 @@ func (g *EpistemicGraph) CurrentRevision(id string) (Revision, bool) {
 
 // Node IDs share a namespace. A writer must match the existing node kind.
 func (g *EpistemicGraph) checkID(id string, previous int) error {
-	if !validText(id) {
-		return errors.New("ecs: expected a non-empty UTF-8 id")
+	if !validNodeID(id) {
+		return errors.New("ecs: expected a valid non-empty UTF-8 id")
 	}
 	if previous != g.revision(id) {
 		return fmt.Errorf("ecs: node %q has another kind", id)
@@ -300,8 +304,8 @@ func (g *EpistemicGraph) PinInvariant(id, predicate string) error {
 // RuleOut retains a falsifying trace. Its ID cannot later become a claim.
 // Repeated falsifications advance the revision and retain omitted evidence.
 func (g *EpistemicGraph) RuleOut(id, description, trace string, evidence ...Revision) error {
-	if !validText(trace) || !utf8.ValidString(description) {
-		return errors.New("ecs: negative memory needs a falsifying trace and UTF-8 description")
+	if !validText(trace) || !utf8.ValidString(description) || strings.ContainsAny(description, "\r\n") || strings.Contains(description, " | trace=") {
+		return errors.New("ecs: negative memory needs a falsifying trace and single-line UTF-8 description")
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -316,7 +320,7 @@ func (g *EpistemicGraph) RuleOut(id, description, trace string, evidence ...Revi
 		evidence = old.EvidenceRefs
 	}
 	for _, ref := range evidence {
-		if !validText(ref.ID) || ref.Rev < 1 {
+		if !validNodeID(ref.ID) || ref.Rev < 1 {
 			return errors.New("ecs: invalid evidence reference")
 		}
 	}
@@ -330,8 +334,8 @@ func (g *EpistemicGraph) RuleOut(id, description, trace string, evidence ...Revi
 // DeriveClaim adds or re-verifies a claim. Missing, obsolete or stale pins
 // and cycles are rejected before the old claim or its edges are changed.
 func (g *EpistemicGraph) DeriveClaim(id, claim string, refs ...Revision) (DerivedClaimNode, error) {
-	if !validText(claim) || len(refs) == 0 {
-		return DerivedClaimNode{}, errors.New("ecs: claim needs text and dependencies")
+	if !validText(claim) || strings.ContainsAny(claim, "\r\n") || len(refs) == 0 {
+		return DerivedClaimNode{}, errors.New("ecs: claim needs single-line text and dependencies")
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
