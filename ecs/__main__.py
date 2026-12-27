@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -688,9 +689,11 @@ def doctor(args: argparse.Namespace) -> int:
         ecs_plan_kv_blocks(sample, block_size=64, cache_salt="doctor")
     kv_us = round((time.perf_counter_ns() - t0) / (32.0 * 1000.0), 2)
 
-    rust_cli = (ROOT / "target" / "release" / "context-mmu").is_file() or (
-        ROOT / "target" / "debug" / "context-mmu"
-    ).is_file()
+    target = Path(os.environ.get("CARGO_TARGET_DIR") or ROOT / "target").resolve()
+    exe = "context-mmu.exe" if os.name == "nt" else "context-mmu"
+    override = os.environ.get("CONTEXT_MMU_BIN")
+    candidates = [override] if override else [str(target / mode / exe) for mode in ("release", "debug")]
+    rust_cli = any(shutil.which(path) for path in candidates)
     node_sdk = (ROOT / "bindings" / "node" / "ecs.mjs").is_file()
     skills_found = sorted(
         str(p.relative_to(ROOT)) for p in (ROOT / "skills").glob("*/SKILL.md")
@@ -739,7 +742,7 @@ def doctor(args: argparse.Namespace) -> int:
         f"  Node.js / TS SDK     : {'present' if node_sdk else 'missing'} "
         f"(node on PATH: {'yes' if report['components']['node_runtime_on_path'] else 'no'})"
     )
-    print(f"  Rust structural CLI  : {'built' if rust_cli else 'using pure-Python fallback'}")
+    print(f"  Rust structural CLI  : {'available' if rust_cli else 'unavailable (select can run without the CLI)'}")
     print(f"  Agent Skills ({len(skills_found)})     : {', '.join(skills_found) if skills_found else 'none'}")
     print(
         f"  Recorded Benchmarks  : T4 GPU={'yes' if t4_bench else 'no'}, "

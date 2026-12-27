@@ -1,12 +1,14 @@
 // Local JSON-RPC client. One CLI process owns a session until close().
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 function localBinary() {
   const name = process.platform === 'win32' ? 'context-mmu.exe' : 'context-mmu';
-  const path = mode => fileURLToPath(new URL('../../target/' + mode + '/' + name, import.meta.url));
+  const target = process.env.CARGO_TARGET_DIR || fileURLToPath(new URL('../../target/', import.meta.url));
+  const path = mode => resolve(target, mode, name);
   return existsSync(path('release')) ? path('release') : path('debug');
 }
 

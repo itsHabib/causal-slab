@@ -5,9 +5,12 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import re
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from bench.distributed_cloud_swarm import grade_wave3_output, measure_pure_c_17node_swarm_ns
 from ecs.__main__ import main as cli_main
@@ -53,6 +56,20 @@ class SwarmSkillsCliAndLabTests(unittest.TestCase):
         self.assertTrue(parsed["core_self_check_passed"])
         self.assertGreaterEqual(len(parsed["components"]["agent_skills"]), 2)
         self.assertTrue(parsed["components"]["distributed_cloud_swarm_benchmark_present"])
+
+    def test_doctor_uses_the_configured_cargo_directory_and_explicit_binary(self):
+        def available():
+            return json.loads(self._run_cli("doctor", "--json"))["components"]["rust_cli_built"]
+
+        with TemporaryDirectory(prefix="external target ") as tmp, patch.dict(os.environ, CARGO_TARGET_DIR=tmp):
+            os.environ.pop("CONTEXT_MMU_BIN", None)
+            self.assertFalse(available())
+            binary = Path(tmp) / "debug" / ("context-mmu.exe" if os.name == "nt" else "context-mmu")
+            binary.parent.mkdir()
+            binary.touch(mode=0o700)
+            self.assertTrue(available())
+            os.environ["CONTEXT_MMU_BIN"] = str(binary.with_name("missing"))
+            self.assertFalse(available())
 
     def test_cli_demo_json_and_swarm_replay_modes(self):
         demo_json = json.loads(self._run_cli("demo", "--json"))

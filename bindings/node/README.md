@@ -54,7 +54,7 @@ Expect a merge at block index 1 without the fence, and 16 reusable tokens on the
 | **encode(tokenizer, texts)** | Return one token ID array per input string. Works before initialization. |
 | **close()** | Stop accepting calls, drain pending replies and await process termination. Safe to repeat. |
 
-Choose the executable with **new ContextMMU({ binary })**, then **CONTEXT_MMU_BIN** as a fallback. The default lookup checks target/release before target/debug relative to this repository. Set the path explicitly when testing a freshly built debug binary alongside an older release.
+Choose the executable with **new ContextMMU({ binary })**, then **CONTEXT_MMU_BIN** as a fallback. The default lookup checks the release build before the debug build under CARGO_TARGET_DIR, falling back to this repository's target directory when unset. Set the path explicitly when testing a freshly built debug binary alongside an older release.
 
 Calls return promises and enter the process in submission order. Keep fewer than 128 calls outstanding before sending another request. Use bounded requests and sequential steps for long traces. RPC validation errors reject an individual request with the engine's numeric **code**. A process or protocol failure rejects outstanding requests, subsequent calls and close. Create a new client after such a failure. The bridge never replays failed writes automatically.
 
