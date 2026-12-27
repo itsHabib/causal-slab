@@ -1,0 +1,206 @@
+//go:build cgo
+
+package ecs
+
+/*
+#cgo LDFLAGS: -lsqlite3
+#include <sqlite3.h>
+#include <stdlib.h>
+
+static int bind_copy(sqlite3_stmt *stmt, int col, const char *text) {
+    return sqlite3_bind_text(stmt, col, text, -1, SQLITE_TRANSIENT);
+}
+*/
+import "C"
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"time"
+	"unsafe"
+)
+
+// Each Slab serializes access to its own connection. SQLite serializes
+// compare-and-append across independent handles and processes.
+type sqliteJournal struct{ db *C.sqlite3 }
+
+func openJournal(path string) (journal, error) {
+	// Pass a filesystem path, never a SQLite URI with connection options.
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	name := C.CString(absolute)
+	defer C.free(unsafe.Pointer(name))
+	j := &sqliteJournal{}
+	rc := C.sqlite3_open_v2(name, &j.db, C.SQLITE_OPEN_READWRITE|C.SQLITE_OPEN_CREATE|C.SQLITE_OPEN_FULLMUTEX, nil)
+	if rc != C.SQLITE_OK {
+		return nil, errors.Join(j.failure("open"), j.close())
+	}
+	if err := j.configure(); err != nil {
+		return nil, errors.Join(err, j.close())
+	}
+	return j, nil
+}
+
+func (j *sqliteJournal) configure() error {
+	if C.sqlite3_busy_timeout(j.db, 5000) != C.SQLITE_OK {
+		return j.failure("busy timeout")
+	}
+	// Two creators can try to upgrade a shared lock at the same time.
+	// SQLite may return BUSY immediately in that case, bypassing its timeout.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mode, err := j.wal()
+		if err == nil {
+			if mode != "wal" {
+				return fmt.Errorf("ecs: SQLite WAL unavailable (mode %q)", mode)
+			}
+			break
+		}
+		if C.sqlite3_errcode(j.db) != C.SQLITE_BUSY || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return j.exec(`PRAGMA synchronous=FULL;
+		CREATE TABLE IF NOT EXISTS slab_journal(
+			session TEXT NOT NULL, revision INTEGER NOT NULL,
+			snapshot TEXT NOT NULL, sha256 TEXT NOT NULL,
+			PRIMARY KEY(session,revision)
+		) WITHOUT ROWID`)
+}
+
+func (j *sqliteJournal) wal() (string, error) {
+	stmt, err := j.prepare("PRAGMA journal_mode=WAL")
+	if err != nil {
+		return "", err
+	}
+	defer C.sqlite3_finalize(stmt)
+	if C.sqlite3_step(stmt) != C.SQLITE_ROW {
+		return "", j.failure("enable WAL")
+	}
+	return column(stmt, 0), nil
+}
+
+func (j *sqliteJournal) failure(operation string) error {
+	return fmt.Errorf("ecs: SQLite %s: %s", operation, C.GoString(C.sqlite3_errmsg(j.db)))
+}
+
+func (j *sqliteJournal) close() error {
+	if C.sqlite3_close(j.db) != C.SQLITE_OK {
+		return j.failure("close")
+	}
+	return nil
+}
+
+// Only constant SQL is passed to exec and prepare. Snapshots are bound.
+func (j *sqliteJournal) exec(sql string) error {
+	query := C.CString(sql)
+	defer C.free(unsafe.Pointer(query))
+	if C.sqlite3_exec(j.db, query, nil, nil, nil) != C.SQLITE_OK {
+		return j.failure("execute")
+	}
+	return nil
+}
+
+func (j *sqliteJournal) prepare(sql string) (*C.sqlite3_stmt, error) {
+	query := C.CString(sql)
+	defer C.free(unsafe.Pointer(query))
+	var stmt *C.sqlite3_stmt
+	if C.sqlite3_prepare_v2(j.db, query, -1, &stmt, nil) != C.SQLITE_OK {
+		return nil, j.failure("prepare")
+	}
+	return stmt, nil
+}
+
+func column(stmt *C.sqlite3_stmt, col C.int) string {
+	ptr := C.sqlite3_column_text(stmt, col)
+	return C.GoStringN((*C.char)(unsafe.Pointer(ptr)), C.sqlite3_column_bytes(stmt, col))
+}
+
+func (j *sqliteJournal) latest() (journalHead, string, error) {
+	return j.readHead(true)
+}
+
+func (j *sqliteJournal) readHead(checkSequence bool) (journalHead, string, error) {
+	const tail = " FROM slab_journal WHERE session='root' ORDER BY revision DESC LIMIT 1"
+	sql := "SELECT revision,snapshot,sha256"
+	if checkSequence {
+		// Check continuity in the same read snapshot, outside the writer lock.
+		sql += ",(SELECT count(*) FROM slab_journal WHERE session='root'),(SELECT min(revision) FROM slab_journal WHERE session='root')"
+	}
+	stmt, err := j.prepare(sql + tail)
+	if err != nil {
+		return journalHead{}, "", err
+	}
+	defer C.sqlite3_finalize(stmt)
+	switch C.sqlite3_step(stmt) {
+	case C.SQLITE_DONE:
+		return journalHead{}, "", nil
+	case C.SQLITE_ROW:
+	default:
+		return journalHead{}, "", j.failure("read journal")
+	}
+	if C.sqlite3_column_type(stmt, 0) != C.SQLITE_INTEGER || C.sqlite3_column_type(stmt, 1) != C.SQLITE_TEXT || C.sqlite3_column_type(stmt, 2) != C.SQLITE_TEXT {
+		return journalHead{}, "", fmt.Errorf("%w: invalid row types", ErrStoreCorrupt)
+	}
+	rev := C.sqlite3_column_int64(stmt, 0)
+	if rev < 1 || checkSequence && (C.sqlite3_column_int64(stmt, 3) != rev || C.sqlite3_column_int64(stmt, 4) != 1) {
+		return journalHead{}, "", fmt.Errorf("%w: invalid revision sequence", ErrStoreCorrupt)
+	}
+	data, sum := column(stmt, 1), column(stmt, 2)
+	if digest(data) != sum {
+		return journalHead{}, "", fmt.Errorf("%w: checksum mismatch at revision %d", ErrStoreCorrupt, int64(rev))
+	}
+	return journalHead{int64(rev), sum}, data, nil
+}
+
+func (j *sqliteJournal) append(previous journalHead, data, checksum string) (err error) {
+	if err = j.exec("BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil && C.sqlite3_get_autocommit(j.db) == 0 {
+			err = errors.Join(err, j.exec("ROLLBACK"))
+		}
+	}()
+	current, _, err := j.readHead(false)
+	if err != nil {
+		return err
+	}
+	if err := previous.match(current); err != nil {
+		return err
+	}
+	if err := j.insert(previous.revision+1, data, checksum); err != nil {
+		return err
+	}
+	return j.exec("COMMIT")
+}
+
+func (j *sqliteJournal) insert(revision int64, data, checksum string) error {
+	stmt, err := j.prepare("INSERT INTO slab_journal(session,revision,snapshot,sha256) VALUES('root',?,?,?)")
+	if err != nil {
+		return err
+	}
+	defer C.sqlite3_finalize(stmt)
+	if C.sqlite3_bind_int64(stmt, 1, C.sqlite3_int64(revision)) != C.SQLITE_OK {
+		return j.failure("bind revision")
+	}
+	for i, text := range []string{data, checksum} {
+		value := C.CString(text)
+		rc := C.bind_copy(stmt, C.int(i+2), value)
+		C.free(unsafe.Pointer(value))
+		if rc != C.SQLITE_OK {
+			return j.failure("bind snapshot")
+		}
+	}
+	if C.sqlite3_step(stmt) != C.SQLITE_DONE {
+		return j.failure("append journal")
+	}
+	if C.sqlite3_changes(j.db) != 1 {
+		return errors.New("ecs: journal insert did not append exactly one revision")
+	}
+	return nil
+}
