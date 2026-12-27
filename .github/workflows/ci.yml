@@ -54,11 +54,11 @@ jobs:
           rm -f ecs/libecs_native.dylib ecs/libecs_native.so
           python3 -m venv .ci-venv-native
           .ci-venv-native/bin/pip install --no-build-isolation --no-deps .
-          .ci-venv-native/bin/python -c "import causal_slab, ecs, context_mmu; assert ecs.DEFAULT_KERNEL.active, ecs.DEFAULT_KERNEL.status_dict()"
+          (cd /tmp && "$GITHUB_WORKSPACE/.ci-venv-native/bin/python" -c "import causal_slab, ecs, context_mmu; assert ecs.DEFAULT_KERNEL.active, ecs.DEFAULT_KERNEL.status_dict()")
 
           python3 -m venv .ci-venv-pure
           ECS_SKIP_NATIVE_BUILD=1 .ci-venv-pure/bin/pip install --no-build-isolation --no-deps .
-          .ci-venv-pure/bin/python -c "import causal_slab, ecs, context_mmu; assert ecs.DEFAULT_KERNEL.backend_name == 'pure-python'; b = causal_slab.ECS().step_prompt(query='ok'); assert b.kv.total_blocks >= 1"
+          (cd /tmp && "$GITHUB_WORKSPACE/.ci-venv-pure/bin/python" -c "import causal_slab, ecs, context_mmu; assert ecs.DEFAULT_KERNEL.backend_name == 'pure-python'; b = causal_slab.ECS().step_prompt(query='ok'); assert b.kv.total_blocks >= 1")
 
   rust-and-node:
     name: Rust Workspace & Node.js SDK (33 Tests)

@@ -16,6 +16,11 @@
  *      64-bit rolling block-boundary fingerprint, and paged fragmentation ratio.
  */
 
+#if !defined(_POSIX_C_SOURCE) || _POSIX_C_SOURCE < 200809L
+#undef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
