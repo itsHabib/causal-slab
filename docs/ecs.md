@@ -93,7 +93,7 @@ Set `CGO_ENABLED=0` and call `slab.Open("agent.db")` on a **new path**. Go uses 
 | Go journal | Reads and appends | Reads and appends in place | Unsupported |
 | SQLite database | Returns `ErrStoreUnavailable` | Reads and appends | Reads and appends |
 
-Keep separate paths for Go-only and shared work. Choose the first writer before starting other processes. Go reserves a new path exclusively. An existing, uninitialized empty file may still belong to another creator. If opening it fails, wait for that writer or use a fresh path. There is no automatic format conversion.
+Keep separate paths for Go-only and shared work. Choose the first writer before starting other processes. Go serializes initialization of new paths and existing empty files. An empty file takes the format of the first writer. There is no automatic format conversion.
 
 The native writer takes an operating system lock, compares the session revision and checksum, appends one full snapshot with a SHA-256 digest and commit footer, then syncs the file before returning success. The next opener seeks backwards to validate the two latest revisions of the requested session. With interleaved sessions it may read intervening records. A partial final append triggers a forward scan. Readers ignore that suffix. The next successful writer replaces it under lock. A damaged complete head raises `ErrStoreCorrupt`.
 

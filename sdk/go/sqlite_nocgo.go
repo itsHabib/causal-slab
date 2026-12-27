@@ -2,6 +2,6 @@
 
 package ecs
 
-func openJournal(path, session string) (journal, error) {
+func openBackend(path, session string) (journal, error) {
 	return openFileJournal(path, session, true)
 }

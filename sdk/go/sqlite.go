@@ -16,6 +16,7 @@ import "C"
 import (
 	"errors"
 	"fmt"
+	"os"
 	"time"
 	"unsafe"
 )
@@ -27,18 +28,17 @@ type sqliteJournal struct {
 	session string
 }
 
-func openJournal(path, session string) (journal, error) {
+func openBackend(path, session string) (journal, error) {
 	// Pass a filesystem path, never a SQLite URI with connection options.
 	// Use restrictive create permissions where supported. Never open and
 	// close a raw descriptor for an existing DB: that can release SQLite locks.
-	file, err := reserveJournal(path)
-	if err != nil {
-		return nil, err
-	}
-	if file != nil {
-		if err := file.Close(); err != nil {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err == nil {
+		if err = file.Close(); err != nil {
 			return nil, err
 		}
+	} else if !errors.Is(err, os.ErrExist) {
+		return nil, err
 	}
 	name := C.CString(path)
 	defer C.free(unsafe.Pointer(name))

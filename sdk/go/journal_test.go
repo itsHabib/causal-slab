@@ -111,25 +111,36 @@ func TestJournalEveryCrashBoundary(t *testing.T) {
 	}
 }
 
-// Simulate an opener suspended between exclusive creation and writing the
-// format marker. The loser must never decide the format of that file.
-func TestJournalCreationReservation(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "creating.db")
-	f, err := reserveJournal(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	s, err := Open(path)
-	if err == nil {
-		s.Close()
-		t.Fatal("second creator took over a reserved path")
-	}
-	if !errors.Is(err, ErrStoreUnavailable) {
-		t.Fatal(err)
-	}
-	if st, err := f.Stat(); err != nil || st.Size() != 0 {
-		t.Fatalf("reserved file changed: %v", err)
+// Concurrent openers must initialize one file, even if the caller has
+// already created it (for example with CreateTemp).
+func TestJournalConcurrentFirstOpen(t *testing.T) {
+	for _, name := range []string{"empty", "new"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "created.db")
+			if name == "empty" {
+				if err := os.WriteFile(path, nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			start := make(chan struct{})
+			results := make(chan error, 4)
+			for range cap(results) {
+				go func() {
+					<-start
+					s, err := Open(path)
+					if err == nil {
+						err = s.Close()
+					}
+					results <- err
+				}()
+			}
+			close(start)
+			for range cap(results) {
+				if err := <-results; err != nil {
+					t.Error(err)
+				}
+			}
+		})
 	}
 }
 

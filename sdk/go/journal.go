@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // Native journals hold the same snapshot JSON as SQLite. Each record is
@@ -33,52 +32,42 @@ type fileJournal struct {
 	session string
 }
 
-// A static process and a SQLite process can race to create the same file.
-// Their runtime locks are independent. Only the O_EXCL winner may initialize
-// the format. Stat an existing file without disturbing SQLite's POSIX locks.
-func reserveJournal(path string) (*os.File, error) {
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
-	if !errors.Is(err, os.ErrExist) {
-		return f, err
+// Go builds use different locks for SQLite and native appends. Serialize
+// format selection when a path is missing or empty, including an existing
+// empty file created by the caller. The first writer leaves a nonempty
+// signature. Existing SQLite files must never be probed via a raw fd.
+func openJournal(path, session string) (journal, error) {
+	st, err := os.Stat(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
 	}
-	deadline := time.Now().Add(250 * time.Millisecond)
-	for {
-		st, err := os.Stat(path)
+	if st != nil && !st.Mode().IsRegular() {
+		return nil, errors.New("ecs: journal requires a regular file")
+	}
+	if st == nil || st.Size() == 0 {
+		guard, err := lockCreation(path)
 		if err != nil {
 			return nil, err
 		}
-		if !st.Mode().IsRegular() {
-			return nil, errors.New("ecs: journal requires a regular file")
+		if guard != nil {
+			defer guard.Close()
 		}
-		if st.Size() > 0 {
-			return nil, nil
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("%w: empty file, retry once initialized or choose a new path", ErrStoreUnavailable)
-		}
-		time.Sleep(5 * time.Millisecond)
 	}
+	return openBackend(path, session)
 }
 
 func openFileJournal(path, session string, create bool) (journal, error) {
-	var f *os.File
-	var err error
+	flags := os.O_RDWR
 	if create {
-		f, err = reserveJournal(path)
-		if err != nil {
-			return nil, err
-		}
+		flags |= os.O_CREATE
 	}
-	fresh := f != nil
-	if !fresh {
-		f, err = os.OpenFile(path, os.O_RDWR, 0)
-		if err != nil {
-			return nil, err
-		}
+	f, err := os.OpenFile(path, flags, 0600)
+	if err != nil {
+		return nil, err
 	}
 	j := &fileJournal{f: f, session: session}
 	if err := j.locked(func(size int64) error {
-		if size == 0 && fresh {
+		if size == 0 && create {
 			if _, err := f.WriteAt([]byte(fileMagic), 0); err != nil {
 				return err
 			}

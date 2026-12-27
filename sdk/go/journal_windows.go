@@ -14,7 +14,11 @@ var (
 
 // Use a byte beyond EOF so a concurrent format probe can read the header.
 func lockJournal(f *os.File, lock bool) error {
-	o := syscall.Overlapped{OffsetHigh: 0x7fffffff}
+	return lockByte(f, lock, 0)
+}
+
+func lockByte(f *os.File, lock bool, offset uint32) error {
+	o := syscall.Overlapped{OffsetHigh: 0x7fffffff, Offset: offset}
 	var ok uintptr
 	var err error
 	if lock {
@@ -31,3 +35,17 @@ func lockJournal(f *os.File, lock bool) error {
 
 // Windows flushes file data with File.Sync. There is no directory fsync.
 func syncJournalDir(string) error { return nil }
+
+// Windows byte-range locks are per handle. Reserve a second byte for
+// initialization so the new journal can lock its first byte independently.
+func lockCreation(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockByte(f, true, 1); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}

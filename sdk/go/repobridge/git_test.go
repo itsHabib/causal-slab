@@ -2,7 +2,6 @@ package repobridge
 
 import (
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -124,9 +123,6 @@ func TestPersistedBridge(t *testing.T) {
 	check(t, os.WriteFile(source, []byte("draft"), 0600))
 	git(t, root, "add", "--", "session", "src/source")
 	s, err := ecs.Open(state)
-	if errors.Is(err, ecs.ErrStoreUnavailable) {
-		t.Skip("SQLite support disabled")
-	}
 	check(t, err)
 	defer s.Close()
 	result, err := SyncRepo(s, root, nil)
