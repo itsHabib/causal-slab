@@ -1,0 +1,21 @@
+[package]
+name = "context-mmu-cli"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "JSON-lines interface to ContextMMU"
+
+[[bin]]
+name = "context-mmu"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+context-mmu-rpc = { path = "../context-mmu-rpc" }

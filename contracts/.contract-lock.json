@@ -1,0 +1,15 @@
+{
+  "contract": "contract.py",
+  "contract_sha256": "aa1a589b3002ad1ed10d8e237515e93315cb5ddbc6013a2fa546cd8fa726c5cb",
+  "harness_sha256": "a69f0cc3b5e4f5d27e4aa65f6110f7ec49208ef36dc14c7c0b871d12642eacb7",
+  "seed": 9187,
+  "cases": 1000,
+  "valid_witnesses": 992,
+  "mutants": {
+    "split_l2_before_history_shifts_kv": 1,
+    "l3_leaks_into_persistent_wal": 1,
+    "skirental_boundary_off_by_one": 514,
+    "skirental_ignores_history_rewrite_cost": 4
+  },
+  "mutant_kill_rate": 1.0
+}

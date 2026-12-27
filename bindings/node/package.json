@@ -1,0 +1,51 @@
+{
+  "name": "causal-slab",
+  "version": "1.0.0",
+  "description": "ECS (Epistemic Causal Slab): causal belief graph, prefix-stable slab, KV block planner and provider adapters. Zero dependencies.",
+  "license": "MIT",
+  "author": "Michael Habib",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./ecs.mjs",
+  "types": "./ecs.d.ts",
+  "exports": {
+    ".": {
+      "types": "./ecs.d.ts",
+      "default": "./ecs.mjs"
+    },
+    "./client": "./index.mjs"
+  },
+  "files": [
+    "ecs.mjs",
+    "ecs.d.ts",
+    "index.mjs",
+    "README.md"
+  ],
+  "keywords": [
+    "ecs",
+    "epistemic-causal-slab",
+    "kv-cache",
+    "paged-attention",
+    "vllm",
+    "prompt-caching",
+    "agents",
+    "causal-dag",
+    "virtual-memory",
+    "handover"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itsHabib/causal-slab.git",
+    "directory": "bindings/node"
+  },
+  "homepage": "https://github.com/itsHabib/causal-slab#readme",
+  "bugs": {
+    "url": "https://github.com/itsHabib/causal-slab/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test_ecs.mjs session.test.mjs"
+  }
+}

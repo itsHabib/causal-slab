@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "byte",
+    "texts": 530,
+    "tokens": 76452,
+    "mismatches": 0
+  },
+  {
+    "kind": "demo",
+    "texts": 530,
+    "tokens": 61260,
+    "mismatches": 0
+  },
+  {
+    "kind": "cl100k_base",
+    "texts": 530,
+    "tokens": 35267,
+    "mismatches": 0
+  },
+  {
+    "kind": "o200k_base",
+    "texts": 530,
+    "tokens": 28526,
+    "mismatches": 0
+  }
+]

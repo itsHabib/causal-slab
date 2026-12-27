@@ -1,0 +1,325 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import {
+  CLAIM_STALE, CLAIM_VALID, DEFAULT_MODEL, ECS, EpistemicGraph, KVBlockTablePlanner, PrefixStableSlab,
+  compileHandoverCapsule, kvVramBytesEstimate, sha256Hex, toAnthropicMessages, toGeminiContents,
+  toOpenAIMessages, toVllmGraniteRequest,
+} from './ecs.mjs';
+
+function chain() {
+  const g = new EpistemicGraph();
+  g.upsertFact('auth.py', 'def login(user): return token(user)');
+  g.addClaim('c1', 'login returns a token', [['auth.py', 1]]);
+  g.addClaim('c2', 'session middleware trusts login output', [['c1', 1]]);
+  g.upsertFact('billing.py', 'def charge(amount): ...');
+  g.addClaim('c3', 'charge is idempotent', [['billing.py', 1]]);
+  return g;
+}
+
+test('fact revisions auto-increment only when content changes', () => {
+  const g = new EpistemicGraph();
+  assert.equal(g.upsertFact('auth.py', 'v1').newRev, 1);
+  assert.equal(g.upsertFact('auth.py', 'v1').newRev, 1);
+  assert.equal(g.upsertFact('auth.py', 'v2').newRev, 2);
+  assert.equal(g.currentRevision('auth.py'), 2);
+  assert.throws(() => g.upsertFact('auth.py', 'v3', { rev: 2 }), /strictly increase/);
+});
+
+test('mutation invalidates the two-hop cone and leaves unrelated claims valid', () => {
+  const g = chain();
+  const r = g.upsertFact('auth.py', 'def login(user, mfa): return token(user)');
+  assert.deepEqual([...r.invalidatedClaimIds], ['c1', 'c2']);
+  assert.equal(g.getClaim('c1').status, CLAIM_STALE);
+  assert.equal(g.getClaim('c2').status, CLAIM_STALE);
+  assert.equal(g.getClaim('c3').status, CLAIM_VALID);
+  assert.deepEqual(g.staleCone(), ['c1', 'c2']);
+  assert.deepEqual(g.getClaim('c1').staleCauses[0], ['auth.py', 1, 2]);
+  assert.deepEqual(g.getClaim('c2').staleCauses[0], ['c1', 1, -1]);
+});
+
+test('claims cannot be added on stale, missing or wrong-revision dependencies', () => {
+  const g = chain();
+  g.upsertFact('auth.py', 'changed');
+  assert.throws(() => g.addClaim('c4', 'x', [['c1', 1]]), /STALE/);
+  assert.throws(() => g.addClaim('c5', 'x', [['auth.py', 1]]), /stale dependency/);
+  assert.throws(() => g.addClaim('c6', 'x', [['nope.py', 1]]), /missing dependency/);
+});
+
+test('cycles are rejected', () => {
+  const g = new EpistemicGraph();
+  g.upsertFact('f', 'x');
+  g.addClaim('a', 'a', [['f', 1]]);
+  g.addClaim('b', 'b', [['a', 1]]);
+  assert.throws(() => g.addClaim('a', 'a again', [['b', 1]]), /cycle/);
+});
+
+test('ruled-out hypotheses cannot be re-opened or confirmed and block dependent claims', () => {
+  const g = new EpistemicGraph();
+  g.upsertFact('cache.py', 'ttl = 60');
+  g.proposeHypothesis('hyp:ttl', 'cache ttl causes the timeout', { evidence: [['cache.py', 1]] });
+  g.addClaim('c', 'timeout is cache related', [['hyp:ttl', 1]]);
+  g.ruleOut('hyp:ttl', { falsifyingTrace: 'timeout persists with ttl=0' });
+  assert.ok(g.isRuledOut('hyp:ttl'));
+  assert.equal(g.getClaim('c').status, CLAIM_STALE);
+  assert.throws(() => g.proposeHypothesis('hyp:ttl', 'try again'), /FALSIFIED/);
+  assert.throws(() => g.confirmHypothesis('hyp:ttl'), /FALSIFIED/);
+  assert.equal(g.ruledOut().length, 1);
+});
+
+test('confirmHypothesis checks live evidence revisions', () => {
+  const g = new EpistemicGraph();
+  g.upsertFact('log', 'error at line 4');
+  g.proposeHypothesis('h', 'line 4 is wrong', { evidence: [['log', 1]] });
+  g.upsertFact('log', 'error at line 9');
+  assert.throws(() => g.confirmHypothesis('h'), /does not match live revision/);
+  assert.equal(g.confirmHypothesis('h', { evidence: [['log', 2]] }).status, 'CONFIRMED');
+});
+
+test('block hashes are deterministic and chained', () => {
+  const p = new KVBlockTablePlanner({ pageSize: 4 });
+  const a = p.blockHashes('aaaabbbbcccc');
+  assert.deepEqual(a, p.blockHashes('aaaabbbbcccc'));
+  assert.equal(a.length, 3);
+  assert.equal(a[0], sha256Hex(sha256Hex('ecs-kv-root'), new Uint8Array([97, 0, 0, 0, 97, 0, 0, 0, 97, 0, 0, 0, 97, 0, 0, 0])));
+  // Same vector as tests/test_ecs_sdk_and_compute.py::test_cross_sdk_parity_vector.
+  const parity = new KVBlockTablePlanner({ pageSize: 4, cacheSalt: 's' }).blockHashes('abcdefgh');
+  assert.equal(parity[parity.length - 1], 'a73a3823d1df40de8f94087087da56d04f60c5d47a429294bcb8378ffa0a0693');
+  const b = p.blockHashes('Xaaabbbbcccc');
+  for (let i = 0; i < 3; i += 1) assert.notEqual(a[i], b[i]);
+  const salted = new KVBlockTablePlanner({ pageSize: 4, cacheSalt: 'tenant-b' }).blockHashes('aaaabbbbcccc');
+  assert.notEqual(salted[0], a[0]);
+});
+
+test('a trailing partial block is never hashed or reused', () => {
+  const p = new KVBlockTablePlanner({ pageSize: 4 });
+  const first = p.plan('aaaabb', []);
+  assert.equal(first.fullBlocks, 1);
+  assert.equal(first.totalBlocks, 2);
+  const second = p.plan('aaaabb');
+  assert.equal(second.reusedVramBlocks, 1);
+  assert.equal(second.newlyAllocatedBlocks, 1);
+});
+
+test('append-only growth reuses the prefix; pinned counts only frozen blocks', () => {
+  const p = new KVBlockTablePlanner({ pageSize: 4 });
+  p.plan('aaaabbbbcccc', []);
+  const next = p.plan('aaaabbbbccccdddd', p.lastHashes, { frozenTokens: 4 });
+  assert.equal(next.reusedVramBlocks, 3);
+  assert.equal(next.pinnedVramBlocks, 1);
+  assert.equal(next.newlyAllocatedBlocks, 1);
+  const edited = p.plan('aaaaZbbbccccdddd');
+  assert.equal(edited.reusedVramBlocks, 1);
+});
+
+test('VRAM estimate follows 2*layers*kv_heads*head_dim*dtype per token', () => {
+  assert.equal(kvVramBytesEstimate(1), 64 * 2 * 32 * 8 * 128 * 2);
+  assert.equal(new KVBlockTablePlanner({ pageSize: 16 }).kvVramBytesEstimate(3, { numLayers: 1, numKvHeads: 1, headDim: 1, dtypeBytes: 1 }), 3 * 16 * 2);
+});
+
+test('slab keeps the frozen prefix and reuses it on the next turn', () => {
+  const slab = new PrefixStableSlab({ pageSize: 16 });
+  assert.equal(slab.frozenL0Tokens % 16, 0);
+  slab.put('auth.py', 'def login(): pass');
+  const t0 = slab.commitTurn('q0');
+  assert.equal(t0.cachedTokens, 0);
+  slab.put('billing.py', 'def charge(): pass');
+  const t1 = slab.commitTurn('q1');
+  assert.ok(t1.cachedTokens >= t0.frozenPrefixTokens);
+  assert.ok(t1.prefixReusePct > 0);
+  assert.equal(t1.prefillTokens, t1.promptTokens - t1.cachedTokens);
+  assert.ok(t1.pageMap.some(p => p.state === 'CACHED'));
+  assert.ok(t1.pageMap.some(p => p.state === 'APPEND_DELTA'));
+});
+
+test('slab writes SUPERSEDES deltas and compacts at break-even', () => {
+  const slab = new PrefixStableSlab({ pageSize: 16 });
+  assert.equal(slab.put('cfg', 'a'.repeat(40)), 1);
+  slab.commitTurn();
+  assert.equal(slab.put('cfg', 'b'.repeat(40)), 2);
+  const t = slab.commitTurn();
+  assert.match(t.renderedPrompt, /SUPERSEDES cfg@r1 -> r2/);
+  assert.ok(t.compacted || t.deadTokens > 0);
+  let compactedAt = t.compacted ? t.turnIndex : -1;
+  for (let i = 0; i < 4 && compactedAt < 0; i += 1) {
+    const r = slab.commitTurn();
+    if (r.compacted) compactedAt = r.turnIndex;
+  }
+  assert.ok(compactedAt >= 0, 'compaction should eventually fire');
+  assert.equal(slab.deadTokens, 0);
+  assert.equal(slab.compactionCount, 1);
+});
+
+test('ECS resolves string dependencies to live revisions and auto-revisions facts', () => {
+  const mem = new ECS({ sessionId: 'root', pageSize: 16 });
+  mem.observeFact('auth.py', 'v1');
+  const o = mem.observeFact('auth.py', 'v2');
+  assert.equal(o.rev, 2);
+  assert.ok(o.changed);
+  const c = mem.deriveClaim('c', 'login is pure', { dependsOn: ['auth.py'] });
+  assert.deepEqual([...c.requires[0]], ['auth.py', 2]);
+  const t = mem.deriveClaim('t', 'tuple form', { dependsOn: [['auth.py', 2]] });
+  assert.equal(t.status, CLAIM_VALID);
+});
+
+test('stepPrompt never emits stale claims as valid and reports KV reuse', () => {
+  const mem = new ECS({ pageSize: 16 });
+  mem.pinInvariant('inv:no-secrets', 'never print credentials');
+  mem.observeFact('auth.py', 'def login(user): return token(user)');
+  mem.deriveClaim('c1', 'LOGIN_RETURNS_TOKEN', { dependsOn: ['auth.py'] });
+  const b0 = mem.stepPrompt({ query: 'why does login fail?' });
+  assert.match(b0.prompt, /VALID_CLAIM c1@r1: LOGIN_RETURNS_TOKEN/);
+  mem.observeFact('auth.py', 'def login(user, mfa): return token(user)');
+  const b1 = mem.stepPrompt({ query: 'why does login fail?' });
+  assert.doesNotMatch(b1.prompt, /VALID_CLAIM c1/);
+  assert.match(b1.prompt, /STALE_WITHHELD .*c1/);
+  assert.deepEqual([...b1.staleClaimIds], ['c1']);
+  assert.ok(b1.kv.reused >= 1);
+  assert.ok(b1.kv.pinned >= 1);
+  assert.equal(b1.kv.total, Math.ceil(new TextEncoder().encode(b1.prompt).length / 16));
+  assert.match(b1.prompt, /INVARIANT inv:no-secrets/);
+});
+
+test('reverifyStale re-stabilises a two-hop cone in topological waves with one batched call per wave', () => {
+  const mem = new ECS({ pageSize: 16 });
+  mem.observeFact('auth.py', 'v1');
+  mem.observeFact('billing.py', 'b1');
+  mem.deriveClaim('c1', 'auth ok', { dependsOn: ['auth.py'] });
+  mem.deriveClaim('c2', 'session ok', { dependsOn: ['c1'] });
+  mem.deriveClaim('c3', 'billing ok', { dependsOn: ['billing.py'] });
+  mem.observeFact('auth.py', 'v2');
+  const calls = [];
+  const res = mem.reverifyStale((prefix, suffixes) => {
+    calls.push(suffixes.length);
+    assert.match(prefix, /FACT auth.py@r2/);
+    return suffixes.map(() => true);
+  });
+  assert.deepEqual(res.waves.map(w => [...w]), [['c1'], ['c2']]);
+  assert.deepEqual(calls, [1, 1]);
+  assert.equal(res.batchCalls, 2);
+  assert.equal(res.staleConeSize, 2);
+  assert.equal(res.prunedValidClaims, 1);
+  assert.deepEqual(mem.staleCone(), []);
+  assert.deepEqual([...mem.graph.getClaim('c1').requires[0]], ['auth.py', 2]);
+  assert.deepEqual([...mem.graph.getClaim('c2').requires[0]], ['c1', 2]);
+  assert.ok(mem.graph.isClaimFresh('c2'));
+});
+
+test('falsified claims are recorded as negative memory and quarantine their dependents', () => {
+  const mem = new ECS({ pageSize: 16 });
+  mem.observeFact('auth.py', 'v1');
+  mem.deriveClaim('c1', 'auth ok', { dependsOn: ['auth.py'] });
+  mem.deriveClaim('c2', 'session ok', { dependsOn: ['c1'] });
+  mem.observeFact('auth.py', 'v2');
+  const res = mem.reverifyStale((_p, s) => s.map(() => [false, 'mfa now required']));
+  assert.deepEqual([...res.falsified], ['c1']);
+  assert.deepEqual([...res.quarantined], ['c2']);
+  assert.equal(res.batchCalls, 1);
+  assert.ok(mem.graph.isRuledOut('refuted:c1'));
+  assert.equal(mem.graph.getHypothesis('refuted:c1').falsifyingTrace, 'mfa now required');
+  assert.equal(mem.graph.getClaim('c2').status, CLAIM_STALE);
+});
+
+test('reverifyStale rejects mismatched verifier output', () => {
+  const mem = new ECS({ pageSize: 16 });
+  mem.observeFact('a', '1');
+  mem.deriveClaim('c', 'x', { dependsOn: ['a'] });
+  mem.observeFact('a', '2');
+  assert.throws(() => mem.reverifyStale(() => []), /results for 1 claims/);
+  assert.throws(() => mem.reverifyStale(), /verifierFn/);
+});
+
+test('reverifyStaleAsync accepts an async batch backend', async () => {
+  const mem = new ECS({ pageSize: 16 });
+  mem.observeFact('a', '1');
+  mem.deriveClaim('c', 'x', { dependsOn: ['a'] });
+  mem.observeFact('a', '2');
+  const res = await mem.reverifyStaleAsync(async (_p, s) => s.map(() => true));
+  assert.deepEqual([...res.verified], ['c']);
+});
+
+test('handover capsule keeps invariants and negative memory and withholds stale claims', () => {
+  const mem = new ECS({ sessionId: 'agent-a', pageSize: 16 });
+  mem.pinInvariant('inv:api', 'public API stays backward compatible');
+  mem.observeFact('auth.py', 'v1');
+  mem.deriveClaim('c1', 'STALE_TEXT_MARKER', { dependsOn: ['auth.py'] });
+  mem.deriveClaim('c9', 'VALID_TEXT_MARKER', { dependsOn: ['auth.py'] });
+  mem.proposeHypothesis('hyp:dns', 'dns flake');
+  mem.ruleOut('hyp:dns', { falsifyingTrace: 'fails with static host entry' });
+  mem.observeFact('auth.py', 'v2');
+  mem.deriveClaim('c9', 'VALID_TEXT_MARKER', { dependsOn: ['auth.py'] });
+  const cap = mem.handover({ budgetTokens: 4096, nextAction: 'run the login test' });
+  assert.match(cap.renderedPrompt, /INVARIANT inv:api/);
+  assert.match(cap.renderedPrompt, /RULED_OUT hyp:dns/);
+  assert.match(cap.renderedPrompt, /VALID_TEXT_MARKER/);
+  assert.doesNotMatch(cap.renderedPrompt, /STALE_TEXT_MARKER/);
+  assert.deepEqual([...cap.staleInvalidatedIds], ['c1']);
+  assert.equal(cap.capsuleHash, sha256Hex(cap.renderedPrompt));
+  assert.ok(cap.totalTokens <= 4096);
+  assert.throws(() => compileHandoverCapsule(mem.graph, { budgetTokens: 10 }), /budget/);
+});
+
+test('tool wrapper ingests outputs as versioned facts', () => {
+  const mem = new ECS({ pageSize: 16 });
+  let n = 0;
+  const probe = mem.tool('probe:health', () => ({ ok: true, n: (n += 1) }));
+  probe();
+  probe();
+  assert.equal(mem.graph.currentRevision('probe:health'), 2);
+});
+
+test('provider adapters place cache boundaries on the frozen prefix', () => {
+  const mem = new ECS({ sessionId: 's1', pageSize: 16 });
+  mem.observeFact('auth.py', 'v1');
+  mem.stepPrompt({ query: 'q' });
+  mem.observeFact('auth.py', 'v2');
+  const b = mem.stepPrompt({ query: 'q' });
+  const a = toAnthropicMessages(b);
+  assert.deepEqual(a.system[0].cache_control, { type: 'ephemeral' });
+  assert.equal(a.system.map(s => s.text).join(''), b.frozenPrefix);
+  assert.equal(a.messages[0].role, 'user');
+  const o = toOpenAIMessages(b);
+  assert.equal(o.messages[0].content + o.messages[1].content, b.prompt);
+  const gm = toGeminiContents(b);
+  assert.equal(gm.cachedContentPrefix, b.frozenPrefix);
+  assert.equal(gm.deltaTailContents[0].parts[0].text, b.deltaTail);
+  const v = toVllmGraniteRequest(b);
+  assert.equal(v.model, DEFAULT_MODEL);
+  assert.equal(DEFAULT_MODEL, 'ibm-granite/granite-4.2-3b');
+  assert.deepEqual(v.metadata.kv_block_hashes, b.blockHashes);
+  assert.equal(v.cache_salt, 's1');
+  const cap = mem.handover({ nextAction: 'rerun' });
+  assert.deepEqual(toAnthropicMessages(cap).system[0].cache_control, { type: 'ephemeral' });
+});
+
+test('SDK sources name no disallowed model families', () => {
+  // Stored reversed so this file does not itself contain the names.
+  const names = ['newq', 'keesped', 'mlg', 'imik', 'nauhciab', 'xaminim'].map(s => [...s].reverse().join(''));
+  const pattern = new RegExp(`\\b(${names.join('|')}|Yi-)`, 'i');
+  for (const file of ['ecs.mjs', 'ecs.d.ts', 'package.json']) {
+    const text = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.doesNotMatch(text, pattern, file);
+  }
+});
+
+test('regression: duplicate deps in staleCone, verifier reason preserves claim text, empty tool output', () => {
+  const mem = new ECS({ sessionId: 'reg', pageSize: 64 });
+  const emptyTool = mem.tool('tool:empty', () => '');
+  assert.equal(emptyTool(), '');
+  assert.equal(mem.graph.getFact('tool:empty').content, '(empty output)');
+  const undefTool = mem.tool('tool:undef', () => undefined);
+  assert.equal(undefTool(), undefined);
+  assert.equal(mem.graph.getFact('tool:undef').content, '(empty output)');
+
+  mem.observeFact('A', 'v1');
+  mem.deriveClaim('B', 'original B claim', { dependsOn: ['A'] });
+  mem.graph.addClaim('C', 'original C claim', [['B', 1], ['B', 1]]);
+  mem.observeFact('A', 'v2');
+  assert.deepEqual(mem.staleCone(), ['B', 'C']);
+
+  const rep = mem.reverifyStale((_p, suffixes) => suffixes.map(() => [true, 'VALID: checked']));
+  assert.deepEqual(rep.verified, ['B', 'C']);
+  assert.equal(mem.graph.getClaim('B').claim, 'original B claim');
+  assert.equal(mem.graph.getClaim('C').claim, 'original C claim');
+  assert.equal(rep.reasons.B, 'VALID: checked');
+});

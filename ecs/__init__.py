@@ -1,0 +1,70 @@
+"""ECS — Epistemic Causal Slab.
+
+A developer SDK over ``context_mmu``'s EpistemicGraph, PrefixStableSlab and
+HandoverCapsule, plus compute primitives that map them onto KV-cache blocks and
+batched re-verification. ``import context_mmu`` keeps working unchanged.
+"""
+
+from .adapters import to_anthropic_messages, to_gemini_contents, to_openai_messages, to_vllm_granite_request
+from .compute import (
+    DEFAULT_MODEL,
+    AsyncMipmapPipeline,
+    CallableBackend,
+    ComputeVerificationReceipt,
+    ECSComputeEngine,
+    KVBlockPlan,
+    KVBlockTablePlanner,
+    LocalParallelBackend,
+    SpeculativeSubgraphVerifier,
+    VLLMOpenAIBatchBackend,
+    build_lod_slices,
+    kv_bytes_per_token,
+    stale_cone,
+    stale_waves,
+)
+from .native import (
+    DEFAULT_KERNEL,
+    NativeECSKernel,
+    NativeKVPlanResult,
+    PackedBitsetDAG,
+    StaleBitsetResult,
+    benchmark_native_vs_python,
+    ecs_plan_kv_blocks,
+    ecs_stale_cone_bitset,
+)
+from .sdk import ECS, ECSTurnBundle, FactObservationResult, tool
+
+__version__ = "1.0.0"
+
+__all__ = [
+    "DEFAULT_KERNEL",
+    "DEFAULT_MODEL",
+    "ECS",
+    "ECSTurnBundle",
+    "FactObservationResult",
+    "NativeECSKernel",
+    "NativeKVPlanResult",
+    "PackedBitsetDAG",
+    "StaleBitsetResult",
+    "benchmark_native_vs_python",
+    "ecs_plan_kv_blocks",
+    "ecs_stale_cone_bitset",
+    "tool",
+    "AsyncMipmapPipeline",
+    "CallableBackend",
+    "ComputeVerificationReceipt",
+    "ECSComputeEngine",
+    "KVBlockPlan",
+    "KVBlockTablePlanner",
+    "LocalParallelBackend",
+    "SpeculativeSubgraphVerifier",
+    "VLLMOpenAIBatchBackend",
+    "build_lod_slices",
+    "kv_bytes_per_token",
+    "stale_cone",
+    "stale_waves",
+    "to_anthropic_messages",
+    "to_gemini_contents",
+    "to_openai_messages",
+    "to_vllm_granite_request",
+]

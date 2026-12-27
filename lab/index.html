@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>ContextMMU · Prompt cache lab</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="lab.css">
+  <script defer src="replays.js"></script>
+  <script defer src="local-bpe.js"></script>
+  <script defer src="lab.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="33" height="33" viewBox="0 0 33 33" aria-hidden="true">
+        <path fill="#136759" d="M1 2h31v8H1zM1 13h19v8H1zM1 24h19v8H1z"/>
+        <path fill="#DC804C" d="M23 13h9v8h-9zM23 24h9v8h-9z"/>
+      </svg>ContextMMU<span>Cache lab</span>
+    </div>
+    <div class="tools">
+      <span id="mode" class="mode">Loading</span>
+      <button id="reset" type="button">Reset</button>
+    </div>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>What survives a file edit?</h1>
+      <p>A coding agent edits <code>router.py</code> near the start of its prompt. The model can reuse only the unchanged beginning. Does it cost less to append the revision with ContextMMU or replace the file in place?</p>
+    </div>
+    <noscript>This lab needs JavaScript to display the local Rust replays.</noscript>
+    <div class="controls">
+      <label for="profile">Cache profile</label>
+      <select id="profile">
+        <option value="vllm_paged">vLLM · 128-token pages</option>
+        <option value="anthropic">Anthropic · 4 markers · 1.25× write</option>
+        <option value="openai">OpenAI · 1,024-token minimum</option>
+        <option value="gemini">Gemini · 64-token pages</option>
+      </select>
+      <button type="button" id="pause" aria-pressed="false">
+        <span class="switch" aria-hidden="true"></span>Idle 5m 01s before edit
+      </button>
+    </div>
+    <p role="alert" id="error" hidden></p>
+    <section class="panel replay" aria-label="Eight-turn debugging trace" id="replay">
+      <nav class="timeline" aria-label="Turn selector">
+        <button type="button" id="previous" disabled aria-label="Previous turn">←</button>
+        <div id="steps"></div>
+        <button type="button" id="next" disabled aria-label="Next turn">→</button>
+      </nav>
+      <div class="trace">
+        <div class="workspace">
+          <div class="turn-heading" aria-live="polite" aria-atomic="true">
+            <span class="kicker" id="turn"></span>
+            <h2 id="title"></h2>
+            <p id="event"></p>
+          </div>
+          <div class="lanes">
+            <div class="lane">
+              <div class="lane-title"><h3>ContextMMU <small>Append</small></h3><span id="mmu-count"></span></div>
+              <div class="rail" id="mmu-rail" role="group" aria-label="Inspect appended prompt blocks"></div>
+            </div>
+            <div class="lane">
+              <div class="lane-title"><h3>In place <small>Replace</small></h3><span id="inplace-count"></span></div>
+              <div class="rail" id="inplace-rail" role="group" aria-label="Inspect in-place prompt blocks"></div>
+            </div>
+          </div>
+          <div class="key">
+            <span><i class="reused"></i>Reused</span>
+            <span><i class="fresh"></i>Prefill</span>
+            <span><i class="obsolete"></i>Old revision</span>
+            <span id="marker-key" hidden><i class="mark"></i>Cache marker</span>
+          </div>
+          <p id="inspector">Select a block to inspect it. Use the arrow keys to move between blocks.</p>
+        </div>
+        <aside>
+          <div class="kicker">Extra tokens reused</div>
+          <strong class="big" id="difference"></strong>
+          <p id="explanation"></p>
+          <dl>
+            <div><dt>Matching token IDs</dt><dd id="lcp"></dd></div>
+            <div><dt>Reusable tokens</dt><dd id="aligned"></dd></div>
+            <div><dt>New cache writes</dt><dd id="writes"></dd></div>
+            <div><dt>Obsolete tokens</dt><dd id="dead"></dd></div>
+          </dl>
+          <p id="billing"></p>
+          <p>One unit is the base cost of one input token.</p>
+          <p id="markers" hidden></p>
+        </aside>
+      </div>
+      <details>
+        <summary>Compaction and cost calculation</summary>
+        <div class="math">
+          <p id="debt"></p>
+          <p id="costs"></p>
+          <p>Each input token costs one unit. Reuse costs 0.10 units. A new cache write costs 1.25 units on Anthropic and one on other profiles. These are modelled weights. No provider is contacted.</p>
+        </div>
+      </details>
+    </section>
+    <div class="experiments">
+      <section class="panel" aria-labelledby="slices-title">
+        <div class="kicker">Evidence budget</div>
+        <h2 id="slices-title">How much code fits?</h2>
+        <p>Temporary code leaves after one turn. Change its budget to see which details fit alongside required types.</p>
+        <div role="group" class="budget" aria-label="Temporary code budget">
+          <button type="button" data-size="96" aria-pressed="false">96 tokens</button>
+          <button type="button" data-size="240" aria-pressed="true">240 tokens</button>
+        </div>
+        <div id="slices" aria-live="polite"></div>
+        <p class="detail" id="used"></p>
+      </section>
+      <section class="panel" aria-labelledby="seam-title">
+        <div class="kicker">Token boundary</div>
+        <h2 id="seam-title">Two blocks, one token?</h2>
+        <p>Byte pair encoding (BPE) can join text across a block edge. Edit either half to see the token IDs change.</p>
+        <div class="inputs">
+          <label>Left block<input id="left" type="text" maxlength="40" value="work" spellcheck="false"></label>
+          <label>Right block<input id="right" type="text" maxlength="40" value="bench" spellcheck="false"></label>
+        </div>
+        <div id="seam" aria-live="polite">
+          <div class="ids"><span>Separate</span><code id="apart"></code></div>
+          <div class="ids"><span>Joined</span><code id="joined"></code></div>
+          <p id="fence" class="detail"></p>
+        </div>
+        <p id="seam-error" role="alert" hidden></p>
+      </section>
+    </div>
+    <footer>
+      <span>ContextMMU · v1.0</span>
+      <span>Local replay · small demo BPE vocabulary · simulated cache profiles</span>
+    </footer>
+  </main>
+</body>
+</html>

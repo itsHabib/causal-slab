@@ -1,0 +1,19 @@
+[package]
+name = "context-mmu-rpc"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Persistent ContextMMU session for language bindings"
+
+[lints]
+workspace = true
+
+[dependencies]
+context-mmu-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true

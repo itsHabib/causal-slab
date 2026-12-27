@@ -1,0 +1,105 @@
+{
+  "version": "context-mmu-v2",
+  "default_model": "ibm-granite/granite-4.2-3b",
+  "fallback_model": "ibm-granite/granite-4.0-1b",
+  "work_portability": "IBM Granite default; zero restricted models",
+  "use_cases": [
+    {
+      "use_case": "1_multi_agent_coding_handover",
+      "title": "Autonomous Multi-Agent Coding & Debugging Handover",
+      "capsule_tokens": 1573,
+      "capsule_budget": 1600,
+      "raw_transcript_tokens": 16907,
+      "token_reduction_pct": 90.7,
+      "repeated_dead_ends_mmu": 0,
+      "repeated_dead_ends_naive": 3,
+      "steps_to_root_cause_mmu": 1,
+      "steps_to_root_cause_naive": 4,
+      "invariants_retained_pct": 100.0,
+      "ruled_out_preserved": 3,
+      "stale_claims_invalidated": 1,
+      "stale_claims_leaked": 0,
+      "capsule_hash": "e3ba6d6475437d9a"
+    },
+    {
+      "use_case": "2_multitenant_saas_qa_copilot",
+      "title": "Inline Application Agents (Multi-Tenant SaaS Policy & Schema QA Co-Pilots)",
+      "turns_simulated": 100,
+      "slab_kv_reuse_pct": 94.18,
+      "naive_repack_kv_reuse_pct": 9.76,
+      "prefill_reduction_pct": 91.25,
+      "billed_cost_reduction_pct": 77.33,
+      "optimal_compactions": 3,
+      "compaction_turns": [
+        19,
+        43,
+        71
+      ],
+      "shared_frozen_pages": 13,
+      "tenant_sessions": 8,
+      "tenant_turn1_shared_prefix_reuse_pct": 88.56,
+      "cross_tenant_leaks": 0
+    },
+    {
+      "use_case": "3_enterprise_multi_role_memory",
+      "title": "Enterprise Multi-Role Agent Memory",
+      "upstream_fact_mutations": 2,
+      "downstream_dependent_claims": 4,
+      "transitive_invalidated_claims": 4,
+      "transitive_invalidation_rate_pct": 100.0,
+      "false_kept_promises_mmu": 0,
+      "false_kept_promises_naive": 4,
+      "unaffected_claims_preserved": [
+        "sales:pricing_sheet"
+      ],
+      "invalidated_hop_depth": 3,
+      "uptime_ripple_ids": [
+        "sales:enterprise_sla_quote",
+        "legal:msa_sla_schedule",
+        "exec:q4_board_commit"
+      ],
+      "cutoff_ripple_ids": [
+        "support:friday_delivery_promise"
+      ],
+      "capsule_stale_leaked": 0
+    },
+    {
+      "use_case": "4_constrained_decision_cascade",
+      "title": "Constrained Decision Cascades & Specialist Runtime",
+      "capsule_tokens": 512,
+      "capsule_budget": 512,
+      "under_512_tokens": true,
+      "tier0_invariants_retained_pct": 100.0,
+      "negative_memory_preserved": 1,
+      "cascade_total_decisions": 10,
+      "local_tier_handled": 9,
+      "teacher_escalations": 1,
+      "teacher_input_tokens": 383,
+      "escalation_reduction_pct": 90.0
+    },
+    {
+      "use_case": "5_sdr_hardware_telemetry_stream",
+      "title": "High-Frequency Hardware / SDR Telemetry Stream Agents",
+      "total_frames": 2000,
+      "planted_anomalies": 8,
+      "detected_anomalies": 8,
+      "anomaly_recall_pct": 100.0,
+      "stationary_suppression_pct": 99.6,
+      "reflex_p50_us": 2.79,
+      "reflex_p95_us": 3.04,
+      "reflex_p99_us": 4.38,
+      "under_50us_target": true,
+      "max_diagnostic_capsule_tokens": 507,
+      "bounded_frame_cap": 512
+    }
+  ],
+  "summary": {
+    "uc1_dead_ends_repeated": 0,
+    "uc1_token_reduction_pct": 90.7,
+    "uc2_slab_kv_reuse_pct": 94.18,
+    "uc2_naive_kv_reuse_pct": 9.76,
+    "uc3_stale_invalidation_pct": 100.0,
+    "uc4_capsule_tokens": 512,
+    "uc5_reflex_p95_us": 3.04
+  }
+}

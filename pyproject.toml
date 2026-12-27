@@ -1,0 +1,68 @@
+[build-system]
+requires = ["tomli>=2; python_version<'3.11'"]
+build-backend = "_pep517_backend"
+backend-path = ["."]
+
+[project]
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
+name = "causal-slab"
+version = "1.0.0"
+description = "ECS (Epistemic Causal Slab) & ContextMMU: KV-aligned prefix slabs, causal belief graphs, negative-memory handovers, and local structural code selection for agents"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Michael Habib" }]
+keywords = [
+    "ecs",
+    "epistemic-causal-slab",
+    "kv-cache",
+    "paged-attention",
+    "vllm",
+    "prompt-caching",
+    "coding-agents",
+    "context-selection",
+    "causal-dag",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries",
+]
+
+[project.urls]
+Homepage = "https://github.com/itsHabib/causal-slab"
+Repository = "https://github.com/itsHabib/causal-slab"
+Issues = "https://github.com/itsHabib/causal-slab/issues"
+Documentation = "https://github.com/itsHabib/causal-slab/blob/main/docs/ecs.md"
+
+[project.scripts]
+causal-slab = "ecs.__main__:main"
+ecs = "ecs.__main__:main"
+context-mmu = "context_mmu.__main__:main"
+
+[project.optional-dependencies]
+mcp = ["mcp==2.4.0"]
+bpe = ["tiktoken>=0.9,<1"]
+compiler = ["tree-sitter==0.27.0", "tree-sitter-go==0.25.0", "tree-sitter-rust==0.24.2", "tree-sitter-typescript==0.23.2"]
+
+[tool.ecs.build]
+packages = ["ecs", "context_mmu", "causal_slab"]
+
+[tool.maturin]
+manifest-path = "crates/context-mmu-python/Cargo.toml"
+module-name = "context_mmu._native"
+python-source = "."
+python-packages = ["ecs", "causal_slab"]
+include = [{ path = "THIRD_PARTY_NOTICES.txt", format = ["wheel", "sdist"] }]

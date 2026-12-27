@@ -1,0 +1,26 @@
+[package]
+name = "context-mmu-core"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Deterministic context selection, prompt layout and prefix accounting"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+num-bigint = "0.4"
+num-rational = "0.4"
+unicode-general-category = "1"
+base64 = "0.22"
+fancy-regex = "0.17"
+sha2 = "0.10"
+
+[dev-dependencies]
+serde_json.workspace = true

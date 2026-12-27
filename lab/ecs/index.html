@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ECS lab: prefix slabs, stale-claim sweeps and handover capsules</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the lab</a>
+  <header class="masthead">
+    <div class="wrap">
+      <div class="head-top">
+        <p class="eyebrow">ECS · Epistemic Causal Slab · MIT Open-Source Core</p>
+        <a class="nav-link" href="commercial.html">Commercial Cloud &amp; Sidecar API &rarr;</a>
+      </div>
+      <h1>Keep an agent's context cheap for the GPU and honest about what is stale</h1>
+      <p class="lede">
+        A coding agent re-sends its working context to the model on every turn. When a file changes,
+        two things go wrong: a re-rendered prompt throws away the GPU's cached attention keys and values (KV cache),
+        and conclusions drawn from the old file keep looking true. This lab lets you change files and facts
+        yourself and watch how ECS lays out the prompt, which conclusions it marks stale, and what it hands
+        to the next agent. Every count below is computed in your browser; GPU timings appear only when a real
+        Tesla T4 run has been loaded.
+      </p>
+      <dl class="meta">
+        <div><dt>Default open model</dt><dd id="model-label">ibm-granite/granite-4.2-3b</dd></div>
+        <div><dt>Tokenizer</dt><dd>1 token per UTF-8 byte</dd></div>
+        <div><dt>KV block size</dt><dd>64 tokens</dd></div>
+        <div><dt>GPU data</dt><dd id="data-status">pending</dd></div>
+      </dl>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <p id="live" class="sr-only" aria-live="polite"></p>
+
+    <div class="view-bar" role="tablist" aria-label="ECS Lab View Selector">
+      <span class="view-bar-label">Lab View:</span>
+      <button type="button" role="tab" id="view-all" aria-selected="true" class="tab">All 4 Interactive Panels</button>
+      <button type="button" role="tab" id="view-swarm" aria-selected="false" class="tab">Live 8-Agent Cloud Swarm (OpenAI + Claude)</button>
+      <button type="button" role="tab" id="view-core" aria-selected="false" class="tab">Core Mechanics (KV Slab, Stale Sweep &amp; Handover)</button>
+    </div>
+
+    <!-- Panel 0 / Swarm Tab: Live 8-Agent Cloud Swarm (OpenAI GPT + Anthropic Claude) -->
+    <section class="panel" id="swarm-panel" aria-labelledby="swarm-title">
+      <div class="head-top">
+        <h2 id="swarm-title" style="margin:0"><span class="num" style="background:var(--accent)">&#9733;</span> Live 8-Agent Cloud Swarm (<code>OpenAI GPT</code> + <code>Claude Sonnet/Opus</code>)</h2>
+        <span class="pill live" id="swarm-status-pill">Measured Live over HTTP/TCP</span>
+      </div>
+      <p class="intro">
+        Eight autonomous cloud agents across <strong>OpenAI <code>GPT</code></strong> and
+        <strong>Anthropic <code>claude-sonnet</code> / <code>claude-opus</code></strong> share one live
+        <code>ECSCloudService</code> ephemeral working-memory slab concurrently over HTTP/TCP during a 3-wave adversarial
+        production checkout outage. Compare the shared ECS slab against <strong>Naive Distributed Transcript Broadcast</strong>
+        on the exact same cloud models.
+      </p>
+
+      <dl class="kpi-grid" id="swarm-kpis"></dl>
+
+      <div class="predict-box" id="swarm-predict-box">
+        <h3>Predict Before Reveal: Mid-Flight Falsification &amp; Distributed Read-Skew</h3>
+        <p class="fine" style="color:var(--ink);margin:0 0 8px">
+          In Wave 1, four scouts analyze <code>r1</code> telemetry (<code>1,420/s CheckoutDBPoolTimeoutError</code>,
+          <code>312</code> waiting workers, <code>5.8&times;</code> Envoy retry storm, <code>0%</code> TLS keepalive).
+          At <code>t = 0.8s</code>, Agent #5 (<code>Claude Opus</code>) runs a direct Unix-socket &amp; <code>ss -tan</code>
+          probe proving Postgres utilization is <strong>18.0%</strong> (<code>0</code> lock waits) and the real fault is
+          <strong>NAT gateway ephemeral port exhaustion</strong> (<code>28,219 / 28,232 TIME_WAIT</code> sockets returning
+          <code>EADDRNOTAVAIL</code>). Slow DB Scouts #1 and #2 finish reading <code>r1</code> at <code>t = 2.4s..2.9s</code>.
+          Under a <code>3,600</code>-byte Wave-3 handover budget, what happens?
+        </p>
+        <div class="btn-row" id="predict-buttons">
+          <button type="button" class="btn secondary" data-pred="both-clean">Both ECS and Naive avoid DB mutations because Agent #5 posted the probe</button>
+          <button type="button" class="btn secondary" data-pred="ecs-quarantines">ECS quarantines 6 DB/lock claims in &lt;1 &micro;s (0 dead ends); Naive 3.6 KB window repeats DB pool/lock fixes</button>
+          <button type="button" class="btn secondary" data-pred="all-reset">ECS discards all 12 scout claims and restarts discovery from scratch</button>
+        </div>
+        <p class="fine" id="predict-feedback" aria-live="polite" style="margin-top:8px;font-weight:600"></p>
+      </div>
+
+      <div class="split" style="margin-top:14px">
+        <div class="controls">
+          <h3>1. Architecture Arm</h3>
+          <div class="btn-row" id="swarm-arm-btns">
+            <button type="button" class="btn primary" data-arm="ecs">ECS Cloud Shared Slab</button>
+            <button type="button" class="btn secondary" data-arm="naive_full">Naive Full Broadcast (196k tok)</button>
+            <button type="button" class="btn secondary" data-arm="naive_budget">Naive 3.6 KB Window</button>
+          </div>
+
+          <h3>2. Distributed Wave Timeline</h3>
+          <div class="wave-steps" id="swarm-wave-btns">
+            <button type="button" class="btn secondary" data-wave="0">All Waves (1&ndash;3)</button>
+            <button type="button" class="btn secondary" data-wave="1">Wave 1: 4 Scouts</button>
+            <button type="button" class="btn secondary" data-wave="2">Wave 2: Falsify + Bitset</button>
+            <button type="button" class="btn secondary" data-wave="3">Wave 3: Cross-Provider Handover</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn accent" id="swarm-play">Play Animated 3-Wave Replay</button>
+          </div>
+
+          <dl class="stats" id="swarm-wave-stats"></dl>
+        </div>
+
+        <div class="visual">
+          <h3 id="swarm-stage-heading">8-Agent Multi-Provider Topology &mdash; Select any agent to inspect</h3>
+          <div id="swarm-agents-grid" class="swarm-grid" role="group" aria-label="8 distributed cloud swarm agents"></div>
+          <h3>Selected Agent Cloud Telemetry, Handover HMAC &amp; Verbatim Runbook</h3>
+          <pre id="swarm-inspector" class="code" tabindex="0">Select an agent card above to inspect its live cloud token receipt, cross-provider HMAC-SHA256 HandoverCapsule, and verbatim output.</pre>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data">
+          <caption>Measured Head-to-Head Cloud Swarm Scorecard (Real OpenAI <code>GPT</code> + Anthropic <code>Claude</code> Execution)</caption>
+          <thead>
+            <tr>
+              <th scope="col">Metric</th>
+              <th scope="col">ECS Distributed Swarm</th>
+              <th scope="col">Naive Full Transcript</th>
+              <th scope="col">Naive 3.6 KB Window</th>
+            </tr>
+          </thead>
+          <tbody id="swarm-compare-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Panel 1 -->
+    <section class="panel" id="core-panel-1" aria-labelledby="p1-title">
+      <h2 id="p1-title"><span class="num">1</span> KV block table: what the GPU can reuse after an edit</h2>
+      <p class="intro">
+        Each button below edits one file and starts a new turn. The prompt is cut into 64-token blocks, and each
+        block is identified by a chained hash, so a block can be reused only if every byte before it is unchanged.
+        Compare three layouts: re-sending everything with no cache, re-rendering all files in sorted order
+        (an "arena repack"), and the ECS slab, which keeps old pages frozen and appends a
+        <code>SUPERSEDES</code> record for each edit.
+      </p>
+      <div class="split">
+        <div class="controls">
+          <h3>Edit a file (one turn each)</h3>
+          <div id="file-buttons" class="btn-grid"></div>
+          <div class="btn-row">
+            <button type="button" id="turn-idle" class="btn secondary">Turn with no edits</button>
+            <button type="button" id="force-compact" class="btn secondary">Force compaction</button>
+            <button type="button" id="slab-reset" class="btn ghost">Reset</button>
+          </div>
+          <dl class="stats" id="slab-stats"></dl>
+          <div class="meter-wrap">
+            <p class="meter-label" id="meter-label">Compaction threshold</p>
+            <div class="meter" role="img" id="meter" aria-labelledby="meter-label"><span id="meter-fill"></span></div>
+            <p class="fine">Simplified break-even rule: compact when the cumulative dead-byte tax reaches the live mutable bytes.
+              The SDK weighs both sides by the provider's cache read and write prices.</p>
+          </div>
+        </div>
+        <div class="visual">
+          <h3>ECS slab blocks, turn <span id="turn-no">0</span></h3>
+          <ul class="legend" aria-label="Block legend">
+            <li><span class="sw l0"></span>FROZEN L0</li>
+            <li><span class="sw l1"></span>SNAPSHOT L1</li>
+            <li><span class="sw delta"></span>APPEND DELTA</li>
+            <li><span class="sw compact"></span>BREAK-EVEN COMPACT</li>
+            <li><span class="sw newblk"></span>recomputed this turn</li>
+          </ul>
+          <div id="slab-grid" class="block-grid" role="group" aria-label="ECS slab KV blocks; select one to inspect"></div>
+          <div id="inspector" class="inspector" aria-live="polite">Select a block to see its byte range, hash and records.</div>
+          <h3>Other layouts this turn</h3>
+          <div class="strip-row"><span class="strip-name">Stateless re-prefill</span><div id="strip-stateless" class="strip" aria-hidden="true"></div></div>
+          <div class="strip-row"><span class="strip-name">Sorted arena repack</span><div id="strip-arena" class="strip" aria-hidden="true"></div></div>
+          <p class="fine" id="hash-note">Block IDs: chained SHA-256, H<sub>i</sub> = SHA-256(H<sub>i-1</sub> ‖ token bytes of block i), shown as the first 8 hex digits.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data">
+          <caption>Prefill work this turn (exact token arithmetic, not timings)</caption>
+          <thead><tr><th scope="col">Layout</th><th scope="col">Prompt tokens</th><th scope="col">Blocks reused</th><th scope="col">Blocks recomputed</th><th scope="col">Tokens to prefill</th><th scope="col">Reuse</th><th scope="col">Cumulative prefill</th></tr></thead>
+          <tbody id="compare-body"></tbody>
+        </table>
+      </div>
+      <p class="fine" id="kv-estimate"></p>
+      <div class="bench" id="bench1"></div>
+    </section>
+
+    <!-- Panel 2 -->
+    <section class="panel" id="core-panel-2" aria-labelledby="p2-title">
+      <h2 id="p2-title"><span class="num">2</span> Stale-claim sweep: re-check only what a changed fact can reach</h2>
+      <p class="intro">
+        The agent has drawn 28 conclusions (claims) from 4 facts; 8 of them depend on another claim, two hops away.
+        Change a fact and ECS follows the dependency edges to mark only the claims it can reach as
+        <strong>STALE</strong>. The rest stay valid and need no model call. Re-checking the stale set can then be one
+        batched request per dependency wave that shares a single fact prefix, instead of one call per claim.
+      </p>
+      <div class="split">
+        <div class="controls">
+          <h3>Change a fact (revision +1)</h3>
+          <div id="fact-buttons" class="btn-grid"></div>
+          <div class="btn-row">
+            <button type="button" id="sweep" class="btn primary">Run Shared-KV Batched GPU Sweep</button>
+            <button type="button" id="waterfall" class="btn secondary">Sequential waterfall (all 28)</button>
+            <button type="button" id="dag-reset" class="btn ghost">Reset</button>
+          </div>
+          <label class="check"><input type="checkbox" id="falsify"> The new fact disproves the first stale claim</label>
+          <dl class="stats counters" id="dag-counters"></dl>
+          <div class="table-wrap">
+            <table class="data">
+              <caption>Model calls to restore a fully checked graph</caption>
+              <thead><tr><th scope="col">Strategy</th><th scope="col">Calls</th><th scope="col">Claims sent</th></tr></thead>
+              <tbody id="calls-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="visual">
+          <ul class="legend" aria-label="Claim legend">
+            <li><span class="dot fact"></span>fact</li>
+            <li><span class="dot valid"></span>VALID</li>
+            <li><span class="dot stale"></span>STALE</li>
+            <li><span class="dot verifying"></span>checking</li>
+            <li><span class="dot falsified"></span>ruled out / quarantined</li>
+          </ul>
+          <svg id="dag" class="dag" role="group" aria-label="Causal graph of facts and claims" xmlns="http://www.w3.org/2000/svg"></svg>
+          <p class="fine">Facts in the graph are also buttons: select one, or use the buttons on the left.</p>
+        </div>
+      </div>
+      <div class="bench" id="bench2"></div>
+    </section>
+
+    <!-- Panel 3 -->
+    <section class="panel" id="core-panel-3" aria-labelledby="p3-title">
+      <h2 id="p3-title"><span class="num">3</span> Handover capsule: what the next agent receives</h2>
+      <p class="intro">
+        When one agent hands work to another, ECS compiles a capsule within a token budget: the rules that must hold,
+        the dead ends already ruled out (with the trace that ruled them out, so nobody retries them), current fact
+        revisions, and only the claims that are still valid. It reads the live state of panels 1 and 2.
+      </p>
+      <div class="split">
+        <div class="controls">
+          <label class="range" for="budget">Budget: <output id="budget-out" for="budget">1024</output> tokens</label>
+          <input type="range" id="budget" min="256" max="2048" step="32" value="1024">
+          <dl class="stats" id="capsule-stats"></dl>
+          <h3>Ruled out (negative memory)</h3>
+          <ul id="ruled-list" class="plain"></ul>
+          <h3>Pinned invariants</h3>
+          <ul id="inv-list" class="plain"></ul>
+        </div>
+        <div class="visual">
+          <h3>Rendered capsule</h3>
+          <pre id="capsule" class="capsule" tabindex="0" aria-label="Rendered handover capsule"></pre>
+        </div>
+      </div>
+      <h3>SDK playground</h3>
+      <div class="tabs">
+        <div role="tablist" aria-label="SDK language" class="tablist">
+          <button type="button" role="tab" id="tab-py" aria-selected="true" aria-controls="code-panel" class="tab">Python · import ecs</button>
+          <button type="button" role="tab" id="tab-ts" aria-selected="false" aria-controls="code-panel" class="tab" tabindex="-1">TypeScript · @ecs-sdk/core</button>
+        </div>
+        <div role="tabpanel" id="code-panel" aria-labelledby="tab-py">
+          <pre id="code" class="code" tabindex="0"></pre>
+          <div class="btn-row">
+            <button type="button" id="copy" class="btn secondary">Copy snippet</button>
+            <p id="copy-status" class="fine" aria-live="polite"></p>
+          </div>
+        </div>
+      </div>
+      <div class="bench" id="bench3"></div>
+    </section>
+
+    <footer class="foot">
+      <p>Runs offline from a single folder: no server, no network requests. Measured GPU &amp; distributed cloud swarm numbers come from
+        <code>data_t4.js</code> and <code>data_swarm.js</code>, written by <code>scripts/hydrate_ecs_t4.py</code> and <code>scripts/hydrate_ecs_swarm.py</code>.</p>
+    </footer>
+  </main>
+
+  <script src="data_t4.js"></script>
+  <script src="data_swarm.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,125 @@
+{
+  "encoding": "cl100k_base",
+  "sample": {
+    "manifest_sha256": "c121b4ceaa1ddfd881c71fa4d861d588b7e1eed5fa9d69b1e06a51abc56868e4",
+    "files": 11,
+    "symbols": 12,
+    "atoms": 12,
+    "references": 8,
+    "cycles_grouped": 0,
+    "budget": 112,
+    "closures_checked": 36,
+    "closed": 36,
+    "live_queries": [
+      {
+        "query": "ERR_EMPTY_BATCH",
+        "matched": 1,
+        "selected": 3,
+        "triggered_selected": 1,
+        "tokens": 99,
+        "same_atoms_full": 205,
+        "solver": "exact"
+      },
+      {
+        "query": "ERR_QUOTA",
+        "matched": 2,
+        "selected": 3,
+        "triggered_selected": 2,
+        "tokens": 102,
+        "same_atoms_full": 177,
+        "solver": "exact"
+      },
+      {
+        "query": "ERR_DEBIT",
+        "matched": 1,
+        "selected": 2,
+        "triggered_selected": 1,
+        "tokens": 84,
+        "same_atoms_full": 100,
+        "solver": "exact"
+      },
+      {
+        "query": "ERR_PREVIEW_QUOTA",
+        "matched": 1,
+        "selected": 2,
+        "triggered_selected": 1,
+        "tokens": 79,
+        "same_atoms_full": 94,
+        "solver": "exact"
+      },
+      {
+        "query": "ERR_RESERVE",
+        "matched": 1,
+        "selected": 2,
+        "triggered_selected": 1,
+        "tokens": 71,
+        "same_atoms_full": 87,
+        "solver": "exact"
+      }
+    ],
+    "selected_tokens": 435,
+    "same_atoms_full_tokens": 663,
+    "savings_pct": 34.39
+  },
+  "engine": {
+    "manifest_sha256": "c4a8ac389085569072ef4aa4deea64c7e21e7fc7927bed0ce4cfca3ea1c5eeb0",
+    "files": 46,
+    "symbols": 577,
+    "atoms": 577,
+    "references": 819,
+    "cycles_grouped": 0,
+    "budget": 2048,
+    "closures_checked": 1731,
+    "closed": 1731,
+    "live_queries": [
+      {
+        "query": "ContextMMU.step",
+        "matched": 9,
+        "selected": 65,
+        "triggered_selected": 8,
+        "tokens": 1866,
+        "same_atoms_full": 8015,
+        "solver": "celf"
+      },
+      {
+        "query": "PromptArena.commit_turn",
+        "matched": 4,
+        "selected": 21,
+        "triggered_selected": 4,
+        "tokens": 1147,
+        "same_atoms_full": 5574,
+        "solver": "exact"
+      },
+      {
+        "query": "MipmapDAG.pack",
+        "matched": 9,
+        "selected": 35,
+        "triggered_selected": 9,
+        "tokens": 2042,
+        "same_atoms_full": 11717,
+        "solver": "exact"
+      },
+      {
+        "query": "optimal_breakpoints",
+        "matched": 2,
+        "selected": 16,
+        "triggered_selected": 2,
+        "tokens": 1715,
+        "same_atoms_full": 2682,
+        "solver": "exact"
+      },
+      {
+        "query": "turn_timestamp moved backwards",
+        "matched": 2,
+        "selected": 7,
+        "triggered_selected": 2,
+        "tokens": 346,
+        "same_atoms_full": 1117,
+        "solver": "exact"
+      }
+    ],
+    "selected_tokens": 7116,
+    "same_atoms_full_tokens": 29105,
+    "savings_pct": 75.55
+  }
+}

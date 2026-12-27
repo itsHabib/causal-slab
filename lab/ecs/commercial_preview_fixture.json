@@ -1,0 +1,1434 @@
+{
+  "schema": "ecs-cloud-static-preview-v1",
+  "mode": "read_only_static_preview",
+  "kernel_label": "native-c (arm64, 3137.4 ns)",
+  "sample_trial_key": "ecs_trl_preview_readonly_250_ops_cap",
+  "sample_quota": {
+    "tier": "trial",
+    "limit_per_day": 250,
+    "used_today": 16,
+    "remaining_today": 234
+  },
+  "calculator": {
+    "5000_8192_openai": {
+      "provider": "openai",
+      "provider_label": "OpenAI GPT Frontier Automatic Prefix Caching",
+      "turns_per_day": 5000,
+      "tokens_per_turn": 8192,
+      "monthly_input_tokens_billions": 1.23,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 3072.0,
+      "naive_repack_monthly_usd": 2425.27,
+      "ecs_slab_monthly_usd": 988.49,
+      "monthly_savings_vs_stateless_usd": 2083.51,
+      "monthly_savings_vs_naive_usd": 1436.77,
+      "cost_reduction_vs_stateless_pct": 67.8,
+      "cost_reduction_vs_naive_pct": 59.2,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 2695.9,
+        "naive_repack_median_ttft_ms": 2981.4,
+        "ecs_slab_median_ttft_ms": 472.7,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "5000_8192_anthropic": {
+      "provider": "anthropic",
+      "provider_label": "Anthropic Claude Sonnet / Opus Prompt Caching",
+      "turns_per_day": 5000,
+      "tokens_per_turn": 8192,
+      "monthly_input_tokens_billions": 1.23,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 3686.4,
+      "naive_repack_monthly_usd": 2755.1,
+      "ecs_slab_monthly_usd": 702.61,
+      "monthly_savings_vs_stateless_usd": 2983.79,
+      "monthly_savings_vs_naive_usd": 2052.5,
+      "cost_reduction_vs_stateless_pct": 80.9,
+      "cost_reduction_vs_naive_pct": 74.5,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 2695.9,
+        "naive_repack_median_ttft_ms": 2981.4,
+        "ecs_slab_median_ttft_ms": 472.7,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "5000_8192_gemini": {
+      "provider": "gemini",
+      "provider_label": "Google Gemini Context Caching",
+      "turns_per_day": 5000,
+      "tokens_per_turn": 8192,
+      "monthly_input_tokens_billions": 1.23,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 1536.0,
+      "naive_repack_monthly_usd": 1212.63,
+      "ecs_slab_monthly_usd": 494.25,
+      "monthly_savings_vs_stateless_usd": 1041.75,
+      "monthly_savings_vs_naive_usd": 718.39,
+      "cost_reduction_vs_stateless_pct": 67.8,
+      "cost_reduction_vs_naive_pct": 59.2,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 2695.9,
+        "naive_repack_median_ttft_ms": 2981.4,
+        "ecs_slab_median_ttft_ms": 472.7,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "5000_8192_vllm": {
+      "provider": "vllm",
+      "provider_label": "Self-Hosted vLLM PagedAttention (GPU Compute Equivalent)",
+      "turns_per_day": 5000,
+      "tokens_per_turn": 8192,
+      "monthly_input_tokens_billions": 1.23,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 983.04,
+      "naive_repack_monthly_usd": 734.69,
+      "ecs_slab_monthly_usd": 182.97,
+      "monthly_savings_vs_stateless_usd": 800.07,
+      "monthly_savings_vs_naive_usd": 551.72,
+      "cost_reduction_vs_stateless_pct": 81.4,
+      "cost_reduction_vs_naive_pct": 75.1,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 2695.9,
+        "naive_repack_median_ttft_ms": 2981.4,
+        "ecs_slab_median_ttft_ms": 472.7,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "50000_16384_openai": {
+      "provider": "openai",
+      "provider_label": "OpenAI GPT Frontier Automatic Prefix Caching",
+      "turns_per_day": 50000,
+      "tokens_per_turn": 16384,
+      "monthly_input_tokens_billions": 24.58,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 61440.0,
+      "naive_repack_monthly_usd": 48505.34,
+      "ecs_slab_monthly_usd": 19769.86,
+      "monthly_savings_vs_stateless_usd": 41670.14,
+      "monthly_savings_vs_naive_usd": 28735.49,
+      "cost_reduction_vs_stateless_pct": 67.8,
+      "cost_reduction_vs_naive_pct": 59.2,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 5391.8,
+        "naive_repack_median_ttft_ms": 5962.7,
+        "ecs_slab_median_ttft_ms": 945.4,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "50000_16384_anthropic": {
+      "provider": "anthropic",
+      "provider_label": "Anthropic Claude Sonnet / Opus Prompt Caching",
+      "turns_per_day": 50000,
+      "tokens_per_turn": 16384,
+      "monthly_input_tokens_billions": 24.58,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 73728.0,
+      "naive_repack_monthly_usd": 55102.1,
+      "ecs_slab_monthly_usd": 14052.14,
+      "monthly_savings_vs_stateless_usd": 59675.86,
+      "monthly_savings_vs_naive_usd": 41049.96,
+      "cost_reduction_vs_stateless_pct": 80.9,
+      "cost_reduction_vs_naive_pct": 74.5,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 5391.8,
+        "naive_repack_median_ttft_ms": 5962.7,
+        "ecs_slab_median_ttft_ms": 945.4,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "50000_16384_gemini": {
+      "provider": "gemini",
+      "provider_label": "Google Gemini Context Caching",
+      "turns_per_day": 50000,
+      "tokens_per_turn": 16384,
+      "monthly_input_tokens_billions": 24.58,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 30720.0,
+      "naive_repack_monthly_usd": 24252.67,
+      "ecs_slab_monthly_usd": 9884.93,
+      "monthly_savings_vs_stateless_usd": 20835.07,
+      "monthly_savings_vs_naive_usd": 14367.74,
+      "cost_reduction_vs_stateless_pct": 67.8,
+      "cost_reduction_vs_naive_pct": 59.2,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 5391.8,
+        "naive_repack_median_ttft_ms": 5962.7,
+        "ecs_slab_median_ttft_ms": 945.4,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "50000_16384_vllm": {
+      "provider": "vllm",
+      "provider_label": "Self-Hosted vLLM PagedAttention (GPU Compute Equivalent)",
+      "turns_per_day": 50000,
+      "tokens_per_turn": 16384,
+      "monthly_input_tokens_billions": 24.58,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 19660.8,
+      "naive_repack_monthly_usd": 14693.89,
+      "ecs_slab_monthly_usd": 3659.46,
+      "monthly_savings_vs_stateless_usd": 16001.34,
+      "monthly_savings_vs_naive_usd": 11034.43,
+      "cost_reduction_vs_stateless_pct": 81.4,
+      "cost_reduction_vs_naive_pct": 75.1,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 5391.8,
+        "naive_repack_median_ttft_ms": 5962.7,
+        "ecs_slab_median_ttft_ms": 945.4,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "250000_32768_openai": {
+      "provider": "openai",
+      "provider_label": "OpenAI GPT Frontier Automatic Prefix Caching",
+      "turns_per_day": 250000,
+      "tokens_per_turn": 32768,
+      "monthly_input_tokens_billions": 245.76,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 614400.0,
+      "naive_repack_monthly_usd": 485053.44,
+      "ecs_slab_monthly_usd": 197698.56,
+      "monthly_savings_vs_stateless_usd": 416701.44,
+      "monthly_savings_vs_naive_usd": 287354.88,
+      "cost_reduction_vs_stateless_pct": 67.8,
+      "cost_reduction_vs_naive_pct": 59.2,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 10783.6,
+        "naive_repack_median_ttft_ms": 11925.5,
+        "ecs_slab_median_ttft_ms": 1890.8,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "250000_32768_anthropic": {
+      "provider": "anthropic",
+      "provider_label": "Anthropic Claude Sonnet / Opus Prompt Caching",
+      "turns_per_day": 250000,
+      "tokens_per_turn": 32768,
+      "monthly_input_tokens_billions": 245.76,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 737280.0,
+      "naive_repack_monthly_usd": 551020.95,
+      "ecs_slab_monthly_usd": 140521.35,
+      "monthly_savings_vs_stateless_usd": 596758.65,
+      "monthly_savings_vs_naive_usd": 410499.6,
+      "cost_reduction_vs_stateless_pct": 80.9,
+      "cost_reduction_vs_naive_pct": 74.5,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 10783.6,
+        "naive_repack_median_ttft_ms": 11925.5,
+        "ecs_slab_median_ttft_ms": 1890.8,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "250000_32768_gemini": {
+      "provider": "gemini",
+      "provider_label": "Google Gemini Context Caching",
+      "turns_per_day": 250000,
+      "tokens_per_turn": 32768,
+      "monthly_input_tokens_billions": 245.76,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 307200.0,
+      "naive_repack_monthly_usd": 242526.72,
+      "ecs_slab_monthly_usd": 98849.28,
+      "monthly_savings_vs_stateless_usd": 208350.72,
+      "monthly_savings_vs_naive_usd": 143677.44,
+      "cost_reduction_vs_stateless_pct": 67.8,
+      "cost_reduction_vs_naive_pct": 59.2,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 10783.6,
+        "naive_repack_median_ttft_ms": 11925.5,
+        "ecs_slab_median_ttft_ms": 1890.8,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    },
+    "250000_32768_vllm": {
+      "provider": "vllm",
+      "provider_label": "Self-Hosted vLLM PagedAttention (GPU Compute Equivalent)",
+      "turns_per_day": 250000,
+      "tokens_per_turn": 32768,
+      "monthly_input_tokens_billions": 245.76,
+      "ecs_kv_reuse_pct": 90.43,
+      "naive_repack_kv_reuse_pct": 28.07,
+      "stateless_monthly_usd": 196608.0,
+      "naive_repack_monthly_usd": 146938.92,
+      "ecs_slab_monthly_usd": 36594.65,
+      "monthly_savings_vs_stateless_usd": 160013.35,
+      "monthly_savings_vs_naive_usd": 110344.27,
+      "cost_reduction_vs_stateless_pct": 81.4,
+      "cost_reduction_vs_naive_pct": 75.1,
+      "reference_ttft_t4_granite_3b": {
+        "stateless_median_ttft_ms": 10783.6,
+        "naive_repack_median_ttft_ms": 11925.5,
+        "ecs_slab_median_ttft_ms": 1890.8,
+        "ttft_speedup_vs_naive_x": 4.51,
+        "ttft_speedup_vs_stateless_x": 3.97,
+        "speculative_stale_sweep_speedup_x": 15.04,
+        "handover_token_reduction_pct": 53.69
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "title": "Turn 1 \u00b7 Seed Auth Router & 12 Causal Claims (Warm Frozen Prefix)",
+      "query": "Verify handler_0 through handler_3 route v1 under signed tokens.",
+      "ingest_request": {
+        "invariants": [
+          {
+            "id": "inv:auth",
+            "predicate": "Every HTTP request carries a verified HMAC session token"
+          }
+        ],
+        "facts": [
+          {
+            "id": "fact:0",
+            "content": "def handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n"
+          },
+          {
+            "id": "fact:1",
+            "content": "def handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n"
+          },
+          {
+            "id": "fact:2",
+            "content": "def handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n"
+          },
+          {
+            "id": "fact:3",
+            "content": "def handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n"
+          }
+        ],
+        "claims": [
+          {
+            "id": "claim:0",
+            "claim": "handler_0 routes v1 traffic",
+            "depends_on": [
+              "fact:0"
+            ]
+          },
+          {
+            "id": "claim:1",
+            "claim": "handler_1 routes v1 traffic",
+            "depends_on": [
+              "fact:1"
+            ]
+          },
+          {
+            "id": "claim:2",
+            "claim": "handler_2 routes v1 traffic",
+            "depends_on": [
+              "fact:2"
+            ]
+          },
+          {
+            "id": "claim:3",
+            "claim": "handler_3 routes v1 traffic",
+            "depends_on": [
+              "fact:3"
+            ]
+          },
+          {
+            "id": "claim:4",
+            "claim": "handler_0 routes v1 traffic",
+            "depends_on": [
+              "fact:0"
+            ]
+          },
+          {
+            "id": "claim:5",
+            "claim": "handler_1 routes v1 traffic",
+            "depends_on": [
+              "fact:1"
+            ]
+          },
+          {
+            "id": "claim:6",
+            "claim": "claim:0 preserves signed auth invariant",
+            "depends_on": [
+              "claim:0",
+              "inv:auth"
+            ]
+          },
+          {
+            "id": "claim:7",
+            "claim": "claim:1 preserves signed auth invariant",
+            "depends_on": [
+              "claim:1",
+              "inv:auth"
+            ]
+          },
+          {
+            "id": "claim:8",
+            "claim": "claim:2 preserves signed auth invariant",
+            "depends_on": [
+              "claim:2",
+              "inv:auth"
+            ]
+          },
+          {
+            "id": "claim:9",
+            "claim": "claim:3 preserves signed auth invariant",
+            "depends_on": [
+              "claim:3",
+              "inv:auth"
+            ]
+          },
+          {
+            "id": "claim:10",
+            "claim": "claim:4 preserves signed auth invariant",
+            "depends_on": [
+              "claim:4",
+              "inv:auth"
+            ]
+          },
+          {
+            "id": "claim:11",
+            "claim": "claim:5 preserves signed auth invariant",
+            "depends_on": [
+              "claim:5",
+              "inv:auth"
+            ]
+          }
+        ]
+      },
+      "ingest_response": {
+        "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+        "tier": "trial",
+        "ingested": {
+          "invariants": 1,
+          "facts": 4,
+          "claims": 12,
+          "hypotheses": 0
+        },
+        "mutated_fact_ids": [
+          "fact:0",
+          "fact:1",
+          "fact:2",
+          "fact:3"
+        ],
+        "newly_invalidated_claim_ids": [],
+        "stale_claim_ids": [],
+        "valid_claim_ids": [
+          "claim:0",
+          "claim:1",
+          "claim:10",
+          "claim:11",
+          "claim:2",
+          "claim:3",
+          "claim:4",
+          "claim:5",
+          "claim:6",
+          "claim:7",
+          "claim:8",
+          "claim:9"
+        ],
+        "ruled_out_ids": [],
+        "total_claims": 12,
+        "kv_reuse_summary": {
+          "block_size": 64,
+          "total_blocks": 22,
+          "reused_vram_blocks": 0,
+          "reuse_pct": 0.0,
+          "fragmentation_ratio": 0.0298
+        },
+        "native_kernel": {
+          "active": true,
+          "backend": "native-c",
+          "stale_cone_ns": 58459
+        },
+        "quota": {
+          "tier": "trial",
+          "limit_per_day": 250,
+          "used_today": 2,
+          "remaining_today": 248,
+          "resets_at_utc": "2026-12-26T00:00:00Z",
+          "billing_policy": "flat_hard_cap_zero_overage"
+        },
+        "http_status": 200
+      },
+      "compiled": {
+        "anthropic": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 0,
+          "provider": "anthropic",
+          "compiled_payload": {
+            "system": [
+              {
+                "type": "text",
+                "text": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:0@r1 [requires=fact:0@r1]: handler_0 routes v1 traffic\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:10@r1 [requires=claim:4@r1,inv:auth@r1]: claim:4 preserves signed auth invariant\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:4@r1 [requires=fact:0@r1]: handler_0 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:6@r1 [requires=claim:0@r1,inv:auth@r1]: claim:0 preserves signed auth invariant\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[QUERY]\nVerify handler_0 through handler_3 route v1 under signed tokens."
+              }
+            ]
+          },
+          "slab_telemetry": {
+            "prompt_tokens": 1596,
+            "cached_tokens": 0,
+            "prefill_tokens": 1596,
+            "slab_prefix_reuse_pct": 0.0,
+            "kv_block_reuse_pct": 0.0,
+            "kv_total_blocks": 42,
+            "kv_reused_blocks": 0,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:0",
+            "claim:1",
+            "claim:10",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:4",
+            "claim:5",
+            "claim:6",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [],
+          "ruled_out_ids": [],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 3,
+            "remaining_today": 247,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        },
+        "openai": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 1,
+          "provider": "openai",
+          "compiled_payload": [
+            {
+              "role": "system",
+              "content": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n"
+            },
+            {
+              "role": "user",
+              "content": "[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:0@r1 [requires=fact:0@r1]: handler_0 routes v1 traffic\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:10@r1 [requires=claim:4@r1,inv:auth@r1]: claim:4 preserves signed auth invariant\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:4@r1 [requires=fact:0@r1]: handler_0 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:6@r1 [requires=claim:0@r1,inv:auth@r1]: claim:0 preserves signed auth invariant\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[QUERY]\nVerify handler_0 through handler_3 route v1 under signed tokens."
+            }
+          ],
+          "slab_telemetry": {
+            "prompt_tokens": 1596,
+            "cached_tokens": 1536,
+            "prefill_tokens": 60,
+            "slab_prefix_reuse_pct": 96.24,
+            "kv_block_reuse_pct": 97.62,
+            "kv_total_blocks": 42,
+            "kv_reused_blocks": 41,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:0",
+            "claim:1",
+            "claim:10",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:4",
+            "claim:5",
+            "claim:6",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [],
+          "ruled_out_ids": [],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 4,
+            "remaining_today": 246,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        },
+        "gemini": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 2,
+          "provider": "gemini",
+          "compiled_payload": {
+            "cached_content_prefix": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n",
+            "delta_tail_contents": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "text": "[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:0@r1 [requires=fact:0@r1]: handler_0 routes v1 traffic\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:10@r1 [requires=claim:4@r1,inv:auth@r1]: claim:4 preserves signed auth invariant\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:4@r1 [requires=fact:0@r1]: handler_0 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:6@r1 [requires=claim:0@r1,inv:auth@r1]: claim:0 preserves signed auth invariant\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[QUERY]\nVerify handler_0 through handler_3 route v1 under signed tokens."
+                  }
+                ]
+              }
+            ]
+          },
+          "slab_telemetry": {
+            "prompt_tokens": 1596,
+            "cached_tokens": 1536,
+            "prefill_tokens": 60,
+            "slab_prefix_reuse_pct": 96.24,
+            "kv_block_reuse_pct": 97.62,
+            "kv_total_blocks": 42,
+            "kv_reused_blocks": 41,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:0",
+            "claim:1",
+            "claim:10",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:4",
+            "claim:5",
+            "claim:6",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [],
+          "ruled_out_ids": [],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 5,
+            "remaining_today": 245,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        },
+        "vllm": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 3,
+          "provider": "vllm",
+          "compiled_payload": {
+            "model": "ibm-granite/granite-4.2-3b",
+            "prompt": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:0@r1 [requires=fact:0@r1]: handler_0 routes v1 traffic\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:10@r1 [requires=claim:4@r1,inv:auth@r1]: claim:4 preserves signed auth invariant\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:4@r1 [requires=fact:0@r1]: handler_0 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:6@r1 [requires=claim:0@r1,inv:auth@r1]: claim:0 preserves signed auth invariant\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[QUERY]\nVerify handler_0 through handler_3 route v1 under signed tokens.",
+            "temperature": 0.0,
+            "cache_salt": "slab_5e47cac126ca441a6a5bef0b",
+            "metadata": {
+              "ecs_turn": 3,
+              "kv_block_size": 64,
+              "kv_block_hashes": "[REDACTED \u2014 upgrade_tier: pro]",
+              "frozen_prefix_tokens": 128
+            }
+          },
+          "slab_telemetry": {
+            "prompt_tokens": 1596,
+            "cached_tokens": 1536,
+            "prefill_tokens": 60,
+            "slab_prefix_reuse_pct": 96.24,
+            "kv_block_reuse_pct": 97.62,
+            "kv_total_blocks": 42,
+            "kv_reused_blocks": 41,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:0",
+            "claim:1",
+            "claim:10",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:4",
+            "claim:5",
+            "claim:6",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [],
+          "ruled_out_ids": [],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 6,
+            "remaining_today": 244,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        }
+      }
+    },
+    {
+      "title": "Turn 2 \u00b7 Mutate fact:0 (v1 -> v2) \u00b7 Native C Marks Only 4-Claim Cone Stale",
+      "query": "Which downstream claims became STALE after upgrading handler_0 to v2?",
+      "ingest_request": {
+        "facts": [
+          {
+            "id": "fact:0",
+            "content": "def handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\n"
+          }
+        ]
+      },
+      "ingest_response": {
+        "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+        "tier": "trial",
+        "ingested": {
+          "invariants": 0,
+          "facts": 1,
+          "claims": 0,
+          "hypotheses": 0
+        },
+        "mutated_fact_ids": [
+          "fact:0"
+        ],
+        "newly_invalidated_claim_ids": [
+          "claim:0",
+          "claim:10",
+          "claim:4",
+          "claim:6"
+        ],
+        "stale_claim_ids": [
+          "claim:0",
+          "claim:4",
+          "claim:6",
+          "claim:10"
+        ],
+        "valid_claim_ids": [
+          "claim:1",
+          "claim:11",
+          "claim:2",
+          "claim:3",
+          "claim:5",
+          "claim:7",
+          "claim:8",
+          "claim:9"
+        ],
+        "ruled_out_ids": [],
+        "total_claims": 12,
+        "kv_reuse_summary": {
+          "block_size": 64,
+          "total_blocks": 28,
+          "reused_vram_blocks": 0,
+          "reuse_pct": 0.0,
+          "fragmentation_ratio": 0.6064
+        },
+        "native_kernel": {
+          "active": true,
+          "backend": "native-c",
+          "stale_cone_ns": 32209
+        },
+        "quota": {
+          "tier": "trial",
+          "limit_per_day": 250,
+          "used_today": 7,
+          "remaining_today": 243,
+          "resets_at_utc": "2026-12-26T00:00:00Z",
+          "billing_policy": "flat_hard_cap_zero_overage"
+        },
+        "http_status": 200
+      },
+      "compiled": {
+        "anthropic": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 4,
+          "provider": "anthropic",
+          "compiled_payload": {
+            "system": [
+              {
+                "type": "text",
+                "text": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSUPERSEDES fact:0@r1 -> r2\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[STALE \u2014 re-verify before use] claim:0, claim:10, claim:4, claim:6\n[QUERY]\nWhich downstream claims became STALE after upgrading handler_0 to v2?"
+              }
+            ]
+          },
+          "slab_telemetry": {
+            "prompt_tokens": 1941,
+            "cached_tokens": 1536,
+            "prefill_tokens": 405,
+            "slab_prefix_reuse_pct": 79.13,
+            "kv_block_reuse_pct": 55.81,
+            "kv_total_blocks": 43,
+            "kv_reused_blocks": 24,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:1",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:5",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [
+            "claim:0",
+            "claim:10",
+            "claim:4",
+            "claim:6"
+          ],
+          "ruled_out_ids": [],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 8,
+            "remaining_today": 242,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        },
+        "openai": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 5,
+          "provider": "openai",
+          "compiled_payload": [
+            {
+              "role": "system",
+              "content": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n"
+            },
+            {
+              "role": "user",
+              "content": "[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSUPERSEDES fact:0@r1 -> r2\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[STALE \u2014 re-verify before use] claim:0, claim:10, claim:4, claim:6\n[QUERY]\nWhich downstream claims became STALE after upgrading handler_0 to v2?"
+            }
+          ],
+          "slab_telemetry": {
+            "prompt_tokens": 1941,
+            "cached_tokens": 1920,
+            "prefill_tokens": 21,
+            "slab_prefix_reuse_pct": 98.92,
+            "kv_block_reuse_pct": 97.67,
+            "kv_total_blocks": 43,
+            "kv_reused_blocks": 42,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:1",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:5",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [
+            "claim:0",
+            "claim:10",
+            "claim:4",
+            "claim:6"
+          ],
+          "ruled_out_ids": [],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 9,
+            "remaining_today": 241,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        },
+        "gemini": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 6,
+          "provider": "gemini",
+          "compiled_payload": {
+            "cached_content_prefix": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n",
+            "delta_tail_contents": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "text": "[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSUPERSEDES fact:0@r1 -> r2\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[STALE \u2014 re-verify before use] claim:0, claim:10, claim:4, claim:6\n[QUERY]\nWhich downstream claims became STALE after upgrading handler_0 to v2?"
+                  }
+                ]
+              }
+            ]
+          },
+          "slab_telemetry": {
+            "prompt_tokens": 1941,
+            "cached_tokens": 1920,
+            "prefill_tokens": 21,
+            "slab_prefix_reuse_pct": 98.92,
+            "kv_block_reuse_pct": 97.67,
+            "kv_total_blocks": 43,
+            "kv_reused_blocks": 42,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:1",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:5",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [
+            "claim:0",
+            "claim:10",
+            "claim:4",
+            "claim:6"
+          ],
+          "ruled_out_ids": [],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 10,
+            "remaining_today": 240,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        },
+        "vllm": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 7,
+          "provider": "vllm",
+          "compiled_payload": {
+            "model": "ibm-granite/granite-4.2-3b",
+            "prompt": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSUPERSEDES fact:0@r1 -> r2\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[STALE \u2014 re-verify before use] claim:0, claim:10, claim:4, claim:6\n[QUERY]\nWhich downstream claims became STALE after upgrading handler_0 to v2?",
+            "temperature": 0.0,
+            "cache_salt": "slab_5e47cac126ca441a6a5bef0b",
+            "metadata": {
+              "ecs_turn": 7,
+              "kv_block_size": 64,
+              "kv_block_hashes": "[REDACTED \u2014 upgrade_tier: pro]",
+              "frozen_prefix_tokens": 128
+            }
+          },
+          "slab_telemetry": {
+            "prompt_tokens": 1941,
+            "cached_tokens": 1920,
+            "prefill_tokens": 21,
+            "slab_prefix_reuse_pct": 98.92,
+            "kv_block_reuse_pct": 97.67,
+            "kv_total_blocks": 43,
+            "kv_reused_blocks": 42,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:1",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:5",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [
+            "claim:0",
+            "claim:10",
+            "claim:4",
+            "claim:6"
+          ],
+          "ruled_out_ids": [],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 11,
+            "remaining_today": 239,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        }
+      }
+    },
+    {
+      "title": "Turn 3 \u00b7 Rule Out Dead-End Cache Theory into Negative Memory",
+      "query": "Plan next probe without repeating falsified route-cache hypothesis.",
+      "ingest_request": {
+        "hypotheses": [
+          {
+            "id": "hyp:stale_dns_cache",
+            "status": "FALSIFIED",
+            "description": "404 caused by stale edge cache",
+            "falsifying_trace": "Flushed edge cache; 404 still reproduces on unsigned v2 call",
+            "evidence": [
+              "fact:0"
+            ]
+          }
+        ]
+      },
+      "ingest_response": {
+        "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+        "tier": "trial",
+        "ingested": {
+          "invariants": 0,
+          "facts": 0,
+          "claims": 0,
+          "hypotheses": 1
+        },
+        "mutated_fact_ids": [],
+        "newly_invalidated_claim_ids": [],
+        "stale_claim_ids": [
+          "claim:0",
+          "claim:4",
+          "claim:6",
+          "claim:10"
+        ],
+        "valid_claim_ids": [
+          "claim:1",
+          "claim:11",
+          "claim:2",
+          "claim:3",
+          "claim:5",
+          "claim:7",
+          "claim:8",
+          "claim:9"
+        ],
+        "ruled_out_ids": [
+          "hyp:stale_dns_cache"
+        ],
+        "total_claims": 12,
+        "kv_reuse_summary": {
+          "block_size": 64,
+          "total_blocks": 28,
+          "reused_vram_blocks": 0,
+          "reuse_pct": 0.0,
+          "fragmentation_ratio": 0.606
+        },
+        "native_kernel": {
+          "active": true,
+          "backend": "native-c",
+          "stale_cone_ns": 40125
+        },
+        "quota": {
+          "tier": "trial",
+          "limit_per_day": 250,
+          "used_today": 12,
+          "remaining_today": 238,
+          "resets_at_utc": "2026-12-26T00:00:00Z",
+          "billing_policy": "flat_hard_cap_zero_overage"
+        },
+        "http_status": 200
+      },
+      "compiled": {
+        "anthropic": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 8,
+          "provider": "anthropic",
+          "compiled_payload": {
+            "system": [
+              {
+                "type": "text",
+                "text": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSUPERSEDES fact:0@r1 -> r2\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[RULED_OUT \u2014 do not retry]\nRULED_OUT hyp:stale_dns_cache@r1 (404 caused by stale edge cache) | trace=Flushed edge cache; 404 still reproduces on unsigned v2 call | refs=fact:0@r2\n[STALE \u2014 re-verify before use] claim:0, claim:10, claim:4, claim:6\n[QUERY]\nPlan next probe without repeating falsified route-cache hypothesis."
+              }
+            ]
+          },
+          "slab_telemetry": {
+            "prompt_tokens": 1941,
+            "cached_tokens": 1920,
+            "prefill_tokens": 21,
+            "slab_prefix_reuse_pct": 98.92,
+            "kv_block_reuse_pct": 86.96,
+            "kv_total_blocks": 46,
+            "kv_reused_blocks": 40,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:1",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:5",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [
+            "claim:0",
+            "claim:10",
+            "claim:4",
+            "claim:6"
+          ],
+          "ruled_out_ids": [
+            "hyp:stale_dns_cache"
+          ],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 13,
+            "remaining_today": 237,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        },
+        "openai": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 9,
+          "provider": "openai",
+          "compiled_payload": [
+            {
+              "role": "system",
+              "content": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n"
+            },
+            {
+              "role": "user",
+              "content": "[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSUPERSEDES fact:0@r1 -> r2\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[RULED_OUT \u2014 do not retry]\nRULED_OUT hyp:stale_dns_cache@r1 (404 caused by stale edge cache) | trace=Flushed edge cache; 404 still reproduces on unsigned v2 call | refs=fact:0@r2\n[STALE \u2014 re-verify before use] claim:0, claim:10, claim:4, claim:6\n[QUERY]\nPlan next probe without repeating falsified route-cache hypothesis."
+            }
+          ],
+          "slab_telemetry": {
+            "prompt_tokens": 1941,
+            "cached_tokens": 1920,
+            "prefill_tokens": 21,
+            "slab_prefix_reuse_pct": 98.92,
+            "kv_block_reuse_pct": 97.83,
+            "kv_total_blocks": 46,
+            "kv_reused_blocks": 45,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:1",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:5",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [
+            "claim:0",
+            "claim:10",
+            "claim:4",
+            "claim:6"
+          ],
+          "ruled_out_ids": [
+            "hyp:stale_dns_cache"
+          ],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 14,
+            "remaining_today": 236,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        },
+        "gemini": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 10,
+          "provider": "gemini",
+          "compiled_payload": {
+            "cached_content_prefix": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n",
+            "delta_tail_contents": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "text": "[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSUPERSEDES fact:0@r1 -> r2\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[RULED_OUT \u2014 do not retry]\nRULED_OUT hyp:stale_dns_cache@r1 (404 caused by stale edge cache) | trace=Flushed edge cache; 404 still reproduces on unsigned v2 call | refs=fact:0@r2\n[STALE \u2014 re-verify before use] claim:0, claim:10, claim:4, claim:6\n[QUERY]\nPlan next probe without repeating falsified route-cache hypothesis."
+                  }
+                ]
+              }
+            ]
+          },
+          "slab_telemetry": {
+            "prompt_tokens": 1941,
+            "cached_tokens": 1920,
+            "prefill_tokens": 21,
+            "slab_prefix_reuse_pct": 98.92,
+            "kv_block_reuse_pct": 97.83,
+            "kv_total_blocks": 46,
+            "kv_reused_blocks": 45,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:1",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:5",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [
+            "claim:0",
+            "claim:10",
+            "claim:4",
+            "claim:6"
+          ],
+          "ruled_out_ids": [
+            "hyp:stale_dns_cache"
+          ],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 15,
+            "remaining_today": 235,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        },
+        "vllm": {
+          "slab_id": "slab_5e47cac126ca441a6a5bef0b",
+          "tier": "trial",
+          "turn_index": 11,
+          "provider": "vllm",
+          "compiled_payload": {
+            "model": "ibm-granite/granite-4.2-3b",
+            "prompt": "[context]\nContextMMU v2 PrefixStableSlab. Later SUPERSEDES deltas override earlier revisions.\n[/context]\n[context]\n \n[/context]\n[context]\nSET inv:inv:auth@r1\nINVARIANT inv:auth@r1 [pin=cb8589c62553]: Every HTTP request carries a verified HMAC session token\n[/context]\n[context]\nSET fact:0@r1\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:1@r1\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_1(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:2@r1\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_2(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSET fact:3@r1\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\ndef handler_3(req):\n    verify_hmac(req)\n    return route(req, version=1)\n\n[/context]\n[context]\nSUPERSEDES fact:0@r1 -> r2\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\ndef handler_0(req):\n    verify_hmac(req)\n    return route(req, version=2)\n\n[/context]\n\n[VALID_CLAIMS]\nCLAIM claim:1@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:11@r1 [requires=claim:5@r1,inv:auth@r1]: claim:5 preserves signed auth invariant\nCLAIM claim:2@r1 [requires=fact:2@r1]: handler_2 routes v1 traffic\nCLAIM claim:3@r1 [requires=fact:3@r1]: handler_3 routes v1 traffic\nCLAIM claim:5@r1 [requires=fact:1@r1]: handler_1 routes v1 traffic\nCLAIM claim:7@r1 [requires=claim:1@r1,inv:auth@r1]: claim:1 preserves signed auth invariant\nCLAIM claim:8@r1 [requires=claim:2@r1,inv:auth@r1]: claim:2 preserves signed auth invariant\nCLAIM claim:9@r1 [requires=claim:3@r1,inv:auth@r1]: claim:3 preserves signed auth invariant\n[RULED_OUT \u2014 do not retry]\nRULED_OUT hyp:stale_dns_cache@r1 (404 caused by stale edge cache) | trace=Flushed edge cache; 404 still reproduces on unsigned v2 call | refs=fact:0@r2\n[STALE \u2014 re-verify before use] claim:0, claim:10, claim:4, claim:6\n[QUERY]\nPlan next probe without repeating falsified route-cache hypothesis.",
+            "temperature": 0.0,
+            "cache_salt": "slab_5e47cac126ca441a6a5bef0b",
+            "metadata": {
+              "ecs_turn": 11,
+              "kv_block_size": 64,
+              "kv_block_hashes": "[REDACTED \u2014 upgrade_tier: pro]",
+              "frozen_prefix_tokens": 128
+            }
+          },
+          "slab_telemetry": {
+            "prompt_tokens": 1941,
+            "cached_tokens": 1920,
+            "prefill_tokens": 21,
+            "slab_prefix_reuse_pct": 98.92,
+            "kv_block_reuse_pct": 97.83,
+            "kv_total_blocks": 46,
+            "kv_reused_blocks": 45,
+            "compacted": false
+          },
+          "valid_claim_ids": [
+            "claim:1",
+            "claim:11",
+            "claim:2",
+            "claim:3",
+            "claim:5",
+            "claim:7",
+            "claim:8",
+            "claim:9"
+          ],
+          "stale_claim_ids": [
+            "claim:0",
+            "claim:10",
+            "claim:4",
+            "claim:6"
+          ],
+          "ruled_out_ids": [
+            "hyp:stale_dns_cache"
+          ],
+          "quota": {
+            "tier": "trial",
+            "limit_per_day": 250,
+            "used_today": 16,
+            "remaining_today": 234,
+            "resets_at_utc": "2026-12-26T00:00:00Z",
+            "billing_policy": "flat_hard_cap_zero_overage"
+          },
+          "upgrade_tier": "pro",
+          "redacted_pro_features": {
+            "upgrade_tier": "pro",
+            "speculative_wave_schedule": "[REDACTED \u2014 POST /v1/slabs/{id}/speculative-plan requires pro]",
+            "vllm_block_table_hashes": "[REDACTED \u2014 POST /v1/slabs/{id}/kv-plan requires pro]",
+            "signed_handover_capsule": "[REDACTED \u2014 POST /v1/slabs/{id}/handover requires pro]"
+          },
+          "http_status": 200
+        }
+      }
+    }
+  ],
+  "pro_gates": {
+    "speculative": {
+      "error": "tier_upgrade_required",
+      "detail": "POST /v1/slabs/{slab_id}/speculative-plan requires ECS Cloud Pro ($39/mo Builder or $299/mo Agent Fleet) or Enterprise VPC Sidecar. Zero Trial quota was consumed.",
+      "current_tier": "trial",
+      "upgrade_tier": "pro",
+      "endpoint": "POST /v1/slabs/{slab_id}/speculative-plan",
+      "quota": {
+        "tier": "trial",
+        "limit_per_day": 250,
+        "used_today": 16,
+        "remaining_today": 234,
+        "resets_at_utc": "2026-12-26T00:00:00Z"
+      },
+      "http_status": 402
+    },
+    "handover": {
+      "error": "tier_upgrade_required",
+      "detail": "POST /v1/slabs/{slab_id}/handover requires ECS Cloud Pro ($39/mo Builder or $299/mo Agent Fleet) or Enterprise VPC Sidecar. Zero Trial quota was consumed.",
+      "current_tier": "trial",
+      "upgrade_tier": "pro",
+      "endpoint": "POST /v1/slabs/{slab_id}/handover",
+      "quota": {
+        "tier": "trial",
+        "limit_per_day": 250,
+        "used_today": 16,
+        "remaining_today": 234,
+        "resets_at_utc": "2026-12-26T00:00:00Z"
+      },
+      "http_status": 402
+    },
+    "kv": {
+      "error": "tier_upgrade_required",
+      "detail": "POST /v1/slabs/{slab_id}/kv-plan requires ECS Cloud Pro ($39/mo Builder or $299/mo Agent Fleet) or Enterprise VPC Sidecar. Zero Trial quota was consumed.",
+      "current_tier": "trial",
+      "upgrade_tier": "pro",
+      "endpoint": "POST /v1/slabs/{slab_id}/kv-plan",
+      "quota": {
+        "tier": "trial",
+        "limit_per_day": 250,
+        "used_today": 16,
+        "remaining_today": 234,
+        "resets_at_utc": "2026-12-26T00:00:00Z"
+      },
+      "http_status": 402
+    }
+  }
+}

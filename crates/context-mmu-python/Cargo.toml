@@ -1,0 +1,21 @@
+[package]
+name = "context-mmu-python"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "PyO3 in-process adapter to ContextMMU"
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+context-mmu-core.workspace = true
+pyo3 = { version = "0.30", features = ["abi3-py310"] }
+pythonize = "0.30"

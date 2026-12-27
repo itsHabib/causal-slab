@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python-and-c-kernel:
+    name: Python SDK, Contract Lock & C11 UBSan (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify sealed behavioral contract (1,000 property trials)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess, sys
+          pin = "01ce0631e2408205935fcec9d37256d45dadcdf107292c93b7cb5056858ec4be"
+          files = [str(p) for p in sorted(Path("context_mmu").glob("*.py")) if p.name not in {"__init__.py", "arena.py"}]
+          subprocess.run([sys.executable, "contracts/lock.py", "verify", "contracts/contract.py", "context_mmu/arena.py", *files, "--pin", pin], check=True)
+          PY
+
+      - name: Compile C11 kernel under UBSan (-fsanitize=undefined) & verify 0 UB
+        env:
+          UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
+        run: |
+          EXT=$(python3 -c 'import sys; print(".dylib" if sys.platform == "darwin" else ".so")')
+          CC_BIN=$(command -v clang || command -v gcc)
+          "$CC_BIN" -std=c11 -O2 -g -fsanitize=undefined -fno-sanitize-recover=undefined \
+            -Wall -Wextra -Werror -shared -fPIC ecs/_native_ecs.c -o "ecs/libecs_native${EXT}"
+          python3 -B -m unittest tests/test_ecs_native_and_service.py -v
+          python3 -B -m ecs bench-native --iterations 2000
+
+      - name: Compile -O3 C11 release kernel & run full Python test suite
+        run: |
+          python3 -c "import ecs.native as n; p = n.compile_native_library(); print('Compiled:', p)"
+          python3 -B -m unittest discover -s tests -v
+
+      - name: Verify pip wheel & fallback install (with and without C compiler)
+        run: |
+          rm -f ecs/libecs_native.dylib ecs/libecs_native.so
+          python3 -m venv .ci-venv-native
+          .ci-venv-native/bin/pip install --no-build-isolation --no-deps .
+          .ci-venv-native/bin/python -c "import causal_slab, ecs, context_mmu; assert ecs.DEFAULT_KERNEL.active, ecs.DEFAULT_KERNEL.status_dict()"
+
+          python3 -m venv .ci-venv-pure
+          ECS_SKIP_NATIVE_BUILD=1 .ci-venv-pure/bin/pip install --no-build-isolation --no-deps .
+          .ci-venv-pure/bin/python -c "import causal_slab, ecs, context_mmu; assert ecs.DEFAULT_KERNEL.backend_name == 'pure-python'; b = causal_slab.ECS().step_prompt(query='ok'); assert b.kv.total_blocks >= 1"
+
+  rust-and-node:
+    name: Rust Workspace & Node.js SDK (33 Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Rust format, Clippy, unit tests & CLI binary
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+          cargo build --locked -p context-mmu-cli
+
+      - name: JavaScript syntax checks & all 33 Node tests
+        env:
+          CONTEXT_MMU_BIN: ${{ github.workspace }}/target/debug/context-mmu
+        run: |
+          for f in bindings/node/*.mjs lab/*.mjs lab/*.js lab/ecs/*.js; do
+            node --check "$f"
+          done
+          (cd bindings/node && npm test)
+          node --test lab/lab.test.mjs
+          node lab/generate.mjs --check

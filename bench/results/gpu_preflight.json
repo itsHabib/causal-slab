@@ -1,0 +1,33 @@
+{
+  "status": "CPU predictions only",
+  "model": "ibm-granite/granite-4.2-3b",
+  "fallback_model": "ibm-granite/granite-4.0-1b",
+  "provenance": "Historical CPU prefix-tree preflight archived for offline regression; GPU replay defaults migrated to IBM Granite (ibm-granite/granite-4.2-3b / ibm-granite/granite-4.0-1b) for enterprise work portability.",
+  "revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
+  "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+  "page_size": 16,
+  "arms": {
+    "ContextMMU": {
+      "turns": 60,
+      "prompt_tokens": 74166,
+      "predicted_hits": 69056,
+      "predicted_prefill": 5110,
+      "predicted_hit_pct": 93.11,
+      "max_prompt": 2278,
+      "compaction_turns": [
+        28
+      ],
+      "all_prior_mismatches": 0
+    },
+    "InPlaceMutator": {
+      "turns": 60,
+      "prompt_tokens": 54792,
+      "predicted_hits": 40944,
+      "predicted_prefill": 13848,
+      "predicted_hit_pct": 74.726,
+      "max_prompt": 1577,
+      "compaction_turns": [],
+      "all_prior_mismatches": 0
+    }
+  }
+}

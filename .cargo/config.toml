@@ -1,0 +1,3 @@
+# Keep linker and build-script memory bounded on small machines.
+[build]
+jobs = 1

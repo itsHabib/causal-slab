@@ -1,0 +1,19 @@
+{
+  "passed": true,
+  "failures": [],
+  "contract": "contracts/contract.py",
+  "lock_sha256": "01ce0631e2408205935fcec9d37256d45dadcdf107292c93b7cb5056858ec4be",
+  "contract_sha256": "aa1a589b3002ad1ed10d8e237515e93315cb5ddbc6013a2fa546cd8fa726c5cb",
+  "seed": 888888,
+  "cases": 5000,
+  "valid_cases": 4958,
+  "implementation": {
+    "context_mmu/arena.py": "9ec23382fa18a0ae78bed2c6337155b2a918affebe49846462ae40efb86c230f",
+    "context_mmu/reflex.py": "e5732148e2367324485f5ec20f5e47ded3ac433b358efc1008053f5782a31e46",
+    "context_mmu/mipmap.py": "74c6a3cb315708cf9a2a8490929d4496a85e6182c1d22907fe63bf6338b04c62",
+    "context_mmu/stream.py": "1d18cd28a860f81d4bff2a3a9f254657c462a53799cac198f528b9095987f82d",
+    "context_mmu/mmu.py": "a70c9491c5a0a397eb368806210251dbc9ec51dc2f4f03a2a1ba890cfe9100ae"
+  },
+  "escape_hatches": [],
+  "counterexample": null
+}

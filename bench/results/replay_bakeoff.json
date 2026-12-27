@@ -1,0 +1,51 @@
+{
+  "1_inplace_mutator_closure_topk": {
+    "total_prompt_tokens": 319937.0,
+    "cached_tokens": 192196.0,
+    "prefill_tokens": 127741.0,
+    "kv_cache_hit_pct": 60.07,
+    "effective_billed_tokens": 146960.6,
+    "prereq_closure_pct": 100.0,
+    "incident_clusters_resolved_pct": 73.73
+  },
+  "2_sliding_window_closure_topk": {
+    "total_prompt_tokens": 484373.0,
+    "cached_tokens": 91669.0,
+    "prefill_tokens": 392704.0,
+    "kv_cache_hit_pct": 18.93,
+    "effective_billed_tokens": 401870.9,
+    "prereq_closure_pct": 100.0,
+    "incident_clusters_resolved_pct": 73.73
+  },
+  "3_lsm_arena_naive_lod2_topk": {
+    "total_prompt_tokens": 397881.0,
+    "cached_tokens": 366261.0,
+    "prefill_tokens": 31620.0,
+    "kv_cache_hit_pct": 92.05,
+    "effective_billed_tokens": 68246.1,
+    "prereq_closure_pct": 0.0,
+    "incident_clusters_resolved_pct": 0.0
+  },
+  "4_lsm_arena_closure_lod1_topk": {
+    "total_prompt_tokens": 401703.0,
+    "cached_tokens": 366261.0,
+    "prefill_tokens": 35442.0,
+    "kv_cache_hit_pct": 91.18,
+    "effective_billed_tokens": 72068.1,
+    "prereq_closure_pct": 100.0,
+    "incident_clusters_resolved_pct": 73.73
+  },
+  "5_context_mmu_celf_mipmap": {
+    "total_prompt_tokens": 403840.0,
+    "cached_tokens": 366261.0,
+    "prefill_tokens": 37579.0,
+    "kv_cache_hit_pct": 90.69,
+    "effective_billed_tokens": 74205.1,
+    "prereq_closure_pct": 100.0,
+    "incident_clusters_resolved_pct": 89.86,
+    "mean_reflex_only_us": 34.09,
+    "mean_total_step_us": 3445.12,
+    "p95_total_step_us": 3997.25,
+    "ski_rental_compactions": 2.0
+  }
+}

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ECS Cloud &amp; Enterprise VPC Sidecar — Managed Working-Memory &amp; KV Router</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to ECS Cloud console</a>
+  <header class="masthead">
+    <div class="wrap">
+      <div class="head-top">
+        <p class="eyebrow">ECS Cloud &middot; Hosted Multi-Agent Router &amp; Native C Sidecar</p>
+        <div class="btn-row" style="margin-top:0">
+          <span class="pill" id="modeBadge">Loading preview&hellip;</span>
+          <a class="nav-link" href="index.html#swarm-panel">Live 8-Agent Cloud Swarm &rarr;</a>
+          <a class="nav-link" href="index.html">&larr; MIT Open-Source ECS Lab</a>
+        </div>
+      </div>
+      <h1>Cut multi-turn LLM prefill bills ~60&ndash;80% without storing a byte of customer prompts</h1>
+      <p class="lede">
+        <strong>100% Open-Source Core, Optional Managed Cloud:</strong> The <code>ecs</code> data structure,
+        Python &amp; TypeScript SDKs, and <code>clang -O3</code> Native C bitset/KV-block kernel are MIT open-source
+        and completely unrestricted locally. <strong>ECS Cloud</strong> (<code>python3 -m ecs service --port 8795</code>)
+        is the hosted ephemeral RAM router &amp; Kubernetes/vLLM sidecar for distributed agent fleets. This thin client
+        (<code>engine-client.js &le; 4 KB</code>) runs zero client-side DAG or slab-packing algorithms.
+      </p>
+      <dl class="meta">
+        <div><dt>Client JS Footprint</dt><dd>&le; 4,096 bytes (0 solvers)</dd></div>
+        <div><dt>Privacy Mode</dt><dd>Ephemeral RAM &middot; 0 Disk Prompts</dd></div>
+        <div><dt>Native C Kernel</dt><dd id="metaKernel">arm64 bitset + SIMD SHA-256</dd></div>
+        <div><dt>Billing Guardrail</dt><dd>SQLite WAL Flat Cap ($0 overage)</dd></div>
+      </dl>
+      <div class="banner" id="cStatus" role="status" aria-live="polite">
+        Static preview fixture loaded. Pass <code>?api=http://127.0.0.1:8795</code> or enter a live ECS Cloud URL below to execute real API calls.
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <!-- Panel 1: LLM API Bill & TTFT Savings Calculator -->
+    <section class="panel" aria-labelledby="calc-title">
+      <h2 id="calc-title"><span class="num" style="background:var(--accent)">1</span> LLM API Bill &amp; TTFT Savings Calculator</h2>
+      <p class="intro">
+        Multi-turn coding and research agents re-send 8k&ndash;32k tokens on every step. Standard sorted context repacking
+        mutates bytes near the front of the prompt, collapsing KV prefix reuse to <strong>28.1%</strong>. ECS freezes L0/L1
+        pages and appends compact <code>SUPERSEDES</code> deltas, sustaining <strong>90.4%</strong> KV prefix preservation
+        and <strong>4.51&times; faster median TTFT</strong> (measured on NVIDIA Tesla T4 with <code>ibm-granite/granite-4.2-3b</code>).
+      </p>
+      <div class="field-grid">
+        <div class="field">
+          <label for="calcScale">Daily Agent Fleet Workload</label>
+          <select id="calcScale">
+            <option value="5000_8192">Startup Fleet &middot; 5,000 turns/day &times; 8k tokens</option>
+            <option value="50000_16384" selected>Growth Fleet &middot; 50,000 turns/day &times; 16k tokens</option>
+            <option value="250000_32768">Enterprise Fleet &middot; 250,000 turns/day &times; 32k tokens</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="calcProv">Serving Stack / Cache Pricing</label>
+          <select id="calcProv">
+            <option value="openai">OpenAI GPT Frontier (Automatic Prefix Cache)</option>
+            <option value="anthropic" selected>Anthropic Claude (Prompt Caching Breakpoints)</option>
+            <option value="gemini">Google Gemini (Explicit Context Caching)</option>
+            <option value="vllm">Self-Hosted vLLM Cluster (GPU Compute Equiv.)</option>
+          </select>
+        </div>
+      </div>
+      <dl class="kpi-grid">
+        <div class="kpi"><dt>Stateless Re-Prefill Bill</dt><dd id="cStateless">&mdash;</dd></div>
+        <div class="kpi"><dt>Naive Arena Repack Bill</dt><dd id="cNaive">&mdash;</dd></div>
+        <div class="kpi good"><dt>ECS Prefix-Stable Bill</dt><dd id="cEcs">&mdash;</dd></div>
+        <div class="kpi good"><dt>Saved vs Stateless</dt><dd id="cSaved">&mdash;</dd></div>
+        <div class="kpi good"><dt>Saved vs Naive Repack</dt><dd id="cSavedNaive">&mdash;</dd></div>
+        <div class="kpi"><dt>T4 Reference Median TTFT</dt><dd id="cTtft">&mdash;</dd></div>
+      </dl>
+    </section>
+
+    <!-- Panel 2: Trial Key & Flat-Cap SQLite Metering -->
+    <section class="panel" aria-labelledby="auth-title">
+      <div class="head-top">
+        <h2 id="auth-title" style="margin:0"><span class="num" style="background:var(--accent)">2</span> Trial Key &amp; Fail-Closed Flat Quota (<code>$0</code> Uncapped Risk)</h2>
+        <span class="pill warn" id="quotaBadge">250 / 250 daily slab ops</span>
+      </div>
+      <p class="intro">
+        Every tier enforces an atomic <code>BEGIN IMMEDIATE</code> SQLite WAL daily cap that refuses traffic past limit
+        with HTTP <code>429</code>. SQLite stores only SHA-256 key digests and integer op counters.
+      </p>
+      <div class="field-grid">
+        <div class="field">
+          <label for="apiUrl">ECS Cloud Endpoint URL</label>
+          <input type="text" id="apiUrl" placeholder="Blank = static fixture, or http://127.0.0.1:8795">
+        </div>
+        <div class="field">
+          <label for="apiKey">API Key (<code>X-API-Key</code>)</label>
+          <input type="text" id="apiKey" placeholder="ecs_trl_... (click Issue Free Trial Key)">
+        </div>
+        <div>
+          <button type="button" class="btn accent" id="issueBtn">Issue Free Trial Key (POST /v1/auth/trial-key)</button>
+        </div>
+      </div>
+      <div class="meter-wrap">
+        <p class="meter-label">Remaining flat daily quota: <strong id="quotaPct">100%</strong></p>
+        <div class="meter"><span id="quotaFill" style="width:100%"></span></div>
+      </div>
+
+      <div class="tier-grid">
+        <div class="tier-card">
+          <h3>Free Developer Sandbox</h3>
+          <p class="price">$0 <span>/ forever &middot; 250 ops/day cap</span></p>
+          <p class="fine">Ephemeral RAM slabs (up to 32 claims), Native-C stale-cone invalidation, and provider-aligned prompt compilation (<code>anthropic</code>, <code>openai</code>, <code>gemini</code>, <code>vllm</code>).</p>
+        </div>
+        <div class="tier-card featured">
+          <h3>ECS Cloud Pro &amp; Agent Fleet</h3>
+          <p class="price">$39 <span>Builder (50k/day) &middot; $299 Fleet (500k/day)</span></p>
+          <p class="fine">Unlimited causal DAG depth, parallel speculative wave planner (<code>15.04&times;</code> T4 speedup), HMAC-signed cross-agent <code>HandoverCapsule</code> (<code>53.7%</code> fewer tokens), &amp; USD cache telemetry.</p>
+        </div>
+        <div class="tier-card">
+          <h3>Enterprise VPC Native Sidecar</h3>
+          <p class="price">$999+ <span>/ mo &middot; On-Prem Kubernetes Binary</span></p>
+          <p class="fine">Zero-network-hop Native C/Rust sidecar deployed inside customer vLLM clusters feeding chained SHA-256 KV block hashes directly to PagedAttention routers.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel 3: Ephemeral Slab Ingest, Compile & Pro Gate Console -->
+    <section class="panel" aria-labelledby="api-title">
+      <h2 id="api-title"><span class="num" style="background:var(--accent)">3</span> Live Ephemeral Slab Router &amp; Tier Gate Inspector</h2>
+      <p class="intro">
+        Send facts, causal claims, and ruled-out hypotheses to the server, compile a provider-aligned prompt, and verify
+        that Pro endpoints return HTTP <code>402 Payment Required</code> on Trial keys without burning Trial quota.
+      </p>
+      <div class="split">
+        <div class="controls">
+          <div class="field" style="margin-bottom:10px">
+            <label for="scenSel">Epistemic Workload Step</label>
+            <select id="scenSel"></select>
+          </div>
+          <div class="field" style="margin-bottom:10px">
+            <label for="provSel">Target Provider Adapter</label>
+            <select id="provSel">
+              <option value="anthropic">Anthropic Messages (cache_control L0/L1)</option>
+              <option value="openai">OpenAI Messages (frozen system prefix)</option>
+              <option value="gemini">Google Gemini (cached_content_prefix)</option>
+              <option value="vllm">vLLM PagedAttention (kv_block_hashes)</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn accent" id="compileBtn">Ingest &amp; Compile Slab</button>
+          </div>
+          <h3>Pro / VPC Sidecar Endpoints (HTTP 402 on Trial)</h3>
+          <div class="btn-row">
+            <button type="button" class="btn secondary" id="specBtn">Speculative Waves (/speculative-plan)</button>
+            <button type="button" class="btn secondary" id="handBtn">Signed Handover (/handover)</button>
+            <button type="button" class="btn secondary" id="kvBtn">vLLM Block Hashes (/kv-plan)</button>
+          </div>
+          <dl class="stats">
+            <div><dt>KV Block Reuse</dt><dd id="stReuse">&mdash;</dd></div>
+            <div><dt>Cached / Prompt Tok</dt><dd id="stPrompt">&mdash;</dd></div>
+            <div><dt>Valid Claims</dt><dd id="stValid">&mdash;</dd></div>
+            <div><dt>Stale Cone Claims</dt><dd id="stStale">&mdash;</dd></div>
+            <div><dt>Native C Bitset</dt><dd id="stKernel">&mdash;</dd></div>
+            <div><dt>Active Tier</dt><dd id="stTier">&mdash;</dd></div>
+          </dl>
+        </div>
+        <div class="visual">
+          <h3>Compiled Provider Payload / Tier Gate Response</h3>
+          <pre class="code" id="compiledBox" tabindex="0">{}</pre>
+          <h3>Raw ECS Cloud JSON Telemetry</h3>
+          <pre class="code" id="rawBox" tabindex="0">{}</pre>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <p>ECS Core SDK &amp; Native C kernel: MIT Open-Source. ECS Cloud thin client: <code>engine-client.js &le; 4,096 bytes</code> (zero client-side algorithms; flat hard caps with zero overage billing).</p>
+    </footer>
+  </main>
+  <script src="engine-client.js"></script>
+</body>
+</html>

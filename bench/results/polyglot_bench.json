@@ -1,0 +1,61 @@
+{
+  "workload": "1,000 turns | 256 whole-token Aho-Corasick triggers | 512 Mipmap DAG atoms | CELF closure + Ski-Rental Arena",
+  "per_turn_fnv64_parity": "8a6e23dcb3c4af07",
+  "python3": {
+    "lang": "python3",
+    "turns": 1000,
+    "mean_us": 167.04,
+    "p50_us": 150.83,
+    "p99_us": 335.42,
+    "total_ms": 167.04,
+    "cached_tokens": 19821200,
+    "prefill_tokens": 752672,
+    "packed_l3_tokens": 319820,
+    "compactions": 20,
+    "trace_fnv64": "8a6e23dcb3c4af07"
+  },
+  "node_v8": {
+    "lang": "node_v8",
+    "turns": 1000,
+    "mean_us": 32.9,
+    "p50_us": 20.83,
+    "p99_us": 244.37,
+    "total_ms": 32.9,
+    "cached_tokens": 19821200,
+    "prefill_tokens": 752672,
+    "packed_l3_tokens": 319820,
+    "compactions": 20,
+    "trace_fnv64": "8a6e23dcb3c4af07"
+  },
+  "go": {
+    "lang": "go",
+    "turns": 1000,
+    "mean_us": 18.98,
+    "p50_us": 16.92,
+    "p99_us": 41.29,
+    "total_ms": 18.98,
+    "cached_tokens": 19821200,
+    "prefill_tokens": 752672,
+    "packed_l3_tokens": 319820,
+    "compactions": 20,
+    "trace_fnv64": "8a6e23dcb3c4af07"
+  },
+  "rust": {
+    "lang": "rust",
+    "turns": 1000,
+    "mean_us": 6.6,
+    "p50_us": 5.38,
+    "p99_us": 25.42,
+    "total_ms": 6.6,
+    "cached_tokens": 19821200,
+    "prefill_tokens": 752672,
+    "packed_l3_tokens": 319820,
+    "compactions": 20,
+    "trace_fnv64": "8a6e23dcb3c4af07"
+  },
+  "speedup_vs_python": {
+    "node_v8_x": 5.1,
+    "go_x": 8.8,
+    "rust_x": 25.3
+  }
+}

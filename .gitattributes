@@ -1,0 +1,2 @@
+# Keep the example byte budgets reproducible across checkouts.
+examples/dispatch/** text eol=lf
