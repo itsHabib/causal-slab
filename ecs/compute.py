@@ -32,8 +32,8 @@ from context_mmu.epistemic import (
     EpistemicGraph,
 )
 from context_mmu.mipmap import LODSlice
-from context_mmu.tokenizer import ByteTokenizer, Tokenizer
 
+from .tokenizer import ByteTokenizer, CodeTokenizer, Tokenizer, checked_token_ids
 from .native import (
     DEFAULT_KERNEL,
     ECS_MAX_BLOCK_SIZE,
@@ -128,7 +128,7 @@ class KVBlockTablePlanner:
         if type(block_size) is not int or not (1 <= block_size <= ECS_MAX_BLOCK_SIZE):
             raise ValueError(f"block_size must be a positive int <= {ECS_MAX_BLOCK_SIZE}")
         self.block_size = block_size
-        self.tokenizer = tokenizer if tokenizer is not None else ByteTokenizer()
+        self.tokenizer = tokenizer if tokenizer is not None else CodeTokenizer()
         self.cache_salt = str(cache_salt)
         self._previous: tuple[str, ...] = ()
         self._previous_packed: bytes = b""
@@ -138,6 +138,7 @@ class KVBlockTablePlanner:
         return hashlib.sha256(f"ecs-kv-root{self.cache_salt}".encode("utf-8")).hexdigest()
 
     def hash_blocks(self, token_ids: Sequence[int]) -> tuple[tuple[str, ...], int]:
+        token_ids = checked_token_ids(token_ids)
         if DEFAULT_KERNEL.active:
             try:
                 res = ecs_plan_kv_blocks(
@@ -170,10 +171,13 @@ class KVBlockTablePlanner:
         previous: Sequence[str] | None = None,
         remember: bool = True,
     ) -> KVBlockPlan:
-        if DEFAULT_KERNEL.active and (
-            (isinstance(prompt, str) and type(self.tokenizer) is ByteTokenizer)
-            or not isinstance(prompt, str)
-        ):
+        # Only the byte codec can pass strings straight to the native UTF-8 path.
+        if isinstance(prompt, str):
+            if type(self.tokenizer) is not ByteTokenizer:
+                prompt = checked_token_ids(self.tokenizer.encode(prompt))
+        else:
+            prompt = checked_token_ids(prompt)
+        if DEFAULT_KERNEL.active:
             with self._lock:
                 prev_arg: Sequence[str] | bytes = (
                     tuple(previous) if previous is not None else self._previous_packed
@@ -471,7 +475,7 @@ class SpeculativeSubgraphVerifier:
 
     def __init__(self, backend: ComputeBackend | BatchFn, *, tokenizer: Tokenizer | None = None) -> None:
         self.backend: ComputeBackend = backend if hasattr(backend, "verify_batch") else CallableBackend(backend)  # type: ignore[arg-type]
-        self.tokenizer = tokenizer if tokenizer is not None else ByteTokenizer()
+        self.tokenizer = tokenizer if tokenizer is not None else CodeTokenizer()
 
     @staticmethod
     def shared_prefix(graph: EpistemicGraph) -> str:
@@ -567,7 +571,7 @@ def build_lod_slices(
     """
     if type(content) is not str or not content:
         raise ValueError("content must be a non-empty string")
-    codec = tokenizer if tokenizer is not None else ByteTokenizer()
+    codec = tokenizer if tokenizer is not None else CodeTokenizer()
     auto_summary = content.strip().splitlines()[0][:96] if content.strip() else content
     candidates = [summary if summary is not None else auto_summary, contract_slice, content]
     chosen: list[tuple[str, int]] = []
@@ -615,7 +619,7 @@ class AsyncMipmapPipeline:
         self._max_workers = max_workers
         self._pool: ThreadPoolExecutor | None = None
         self._closed = False
-        self.tokenizer = tokenizer if tokenizer is not None else ByteTokenizer()
+        self.tokenizer = tokenizer if tokenizer is not None else CodeTokenizer()
         self.distiller = distiller if distiller is not None else structural_distill
         self._jobs: list[_Job] = []
         self._ready: dict[str, tuple[LODSlice, ...]] = {}
@@ -690,6 +694,8 @@ class ECSComputeEngine:
     mipmap: AsyncMipmapPipeline = field(init=False)
 
     def __post_init__(self) -> None:
+        if self.tokenizer is None:
+            self.tokenizer = CodeTokenizer()
         self.planner = KVBlockTablePlanner(block_size=self.block_size, tokenizer=self.tokenizer, cache_salt=self.cache_salt)
         self.mipmap = AsyncMipmapPipeline(tokenizer=self.tokenizer)
 

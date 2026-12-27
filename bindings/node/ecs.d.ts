@@ -14,6 +14,21 @@ export type Ref = readonly [string, number];
 /** A node id (resolved to its live revision) or an explicit [id, rev] pair. */
 export type DependencyRef = string | Ref;
 
+export type TokenIds = readonly number[] | Uint8Array | Uint32Array;
+/** Local, deterministic encoding. Use a separate cache salt per model and codec. */
+export interface Tokenizer {
+  readonly id?: string;
+  encode(text: string): TokenIds;
+}
+export declare class CodeTokenizer implements Tokenizer {
+  readonly id: 'code-v1';
+  encode(text: string): Uint32Array;
+}
+export declare class ByteTokenizer implements Tokenizer {
+  readonly id: 'byte';
+  encode(text: string): Uint8Array;
+}
+
 export declare function byteTokens(text: string): number;
 export declare function sha256Hex(...parts: Array<string | Uint8Array>): string;
 
@@ -121,7 +136,7 @@ export interface SlabTurnReceipt {
   readonly frozenPrefix: string;
   readonly deltaTail: string;
   readonly promptTokens: number;
-  /** Longest common UTF-8 byte prefix with the previous turn's prompt. */
+  /** Longest common token prefix with the previous turn's prompt. */
   readonly cachedTokens: number;
   readonly prefillTokens: number;
   readonly prefixReusePct: number;
@@ -132,7 +147,8 @@ export interface SlabTurnReceipt {
 }
 
 export declare class PrefixStableSlab {
-  constructor(opts?: { pageSize?: number; frozenBlocks?: Array<[string, string]>; sessionId?: string });
+  constructor(opts?: { pageSize?: number; frozenBlocks?: Array<[string, string]>; sessionId?: string; tokenizer?: Tokenizer });
+  readonly tokenizer: Tokenizer;
   readonly pageSize: number;
   readonly sessionId: string;
   readonly frozenL0Tokens: number;
@@ -158,6 +174,8 @@ export declare function kvVramBytesEstimate(blocks: number, opts?: KVVramOptions
 
 export interface KVBlockPlan {
   readonly blockHashes: readonly string[];
+  readonly totalTokens: number;
+  readonly partialTailTokens: number;
   /** All blocks including a trailing partial block. */
   readonly totalBlocks: number;
   /** Full (hashable) blocks. */
@@ -171,14 +189,15 @@ export interface KVBlockPlan {
 }
 
 export declare class KVBlockTablePlanner {
-  constructor(opts?: { pageSize?: number; cacheSalt?: string });
+  constructor(opts?: { pageSize?: number; cacheSalt?: string; tokenizer?: Tokenizer });
+  readonly tokenizer: Tokenizer;
   readonly pageSize: number;
   readonly cacheSalt: string;
   readonly rootHash: string;
   lastHashes: string[];
   /** H_i = sha256(hex(H_{i-1}) || uint32le(token ids of block i)); only full blocks are hashed. */
-  blockHashes(prompt: string | Uint8Array): string[];
-  plan(prompt: string | Uint8Array, previousHashes?: readonly string[], opts?: { frozenTokens?: number }): KVBlockPlan;
+  blockHashes(prompt: string | TokenIds): string[];
+  plan(prompt: string | TokenIds, previousHashes?: readonly string[], opts?: { frozenTokens?: number }): KVBlockPlan;
   kvVramBytesEstimate(blocks: number, opts?: Omit<KVVramOptions, 'pageSize'>): number;
 }
 
@@ -267,7 +286,9 @@ export declare class ECS {
     pageSize?: number;
     frozenBlocks?: Array<[string, string]>;
     cacheSalt?: string;
+    tokenizer?: Tokenizer;
   });
+  readonly tokenizer: Tokenizer;
   readonly sessionId: string;
   readonly budgetTokens: number;
   readonly graph: EpistemicGraph;

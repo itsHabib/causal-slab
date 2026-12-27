@@ -34,34 +34,42 @@ type KVBlockPlan struct {
 type KVBlockTablePlanner struct {
 	blockSize int
 	rootHash  string
+	tokenizer Tokenizer
 	mu        sync.Mutex
 	previous  []string
 }
 
-// NewKVBlockTablePlanner accepts the same block sizes as the Python SDK.
-func NewKVBlockTablePlanner(blockSize int, cacheSalt string) (*KVBlockTablePlanner, error) {
+// NewKVBlockTablePlanner defaults to CodeTokenizer. Pass ByteTokenizer{} to
+// reproduce byte plans, or a Tokenizer for the model that will serve the prompt.
+func NewKVBlockTablePlanner(blockSize int, cacheSalt string, tokenizers ...Tokenizer) (*KVBlockTablePlanner, error) {
 	if blockSize < 1 || blockSize > 65536 {
 		return nil, fmt.Errorf("ecs: block size %d outside [1, 65536]", blockSize)
 	}
-	return &KVBlockTablePlanner{blockSize: blockSize, rootHash: digest("ecs-kv-root" + cacheSalt)}, nil
+	var tokenizer Tokenizer = CodeTokenizer{}
+	if len(tokenizers) != 0 {
+		if len(tokenizers) != 1 || tokenizers[0] == nil {
+			return nil, fmt.Errorf("ecs: expected a single non-nil tokenizer")
+		}
+		tokenizer = tokenizers[0]
+		if f, ok := tokenizer.(TokenizerFunc); ok && f == nil {
+			return nil, fmt.Errorf("ecs: nil tokenizer function")
+		}
+	}
+	return &KVBlockTablePlanner{blockSize: blockSize, rootHash: digest("ecs-kv-root" + cacheSalt), tokenizer: tokenizer}, nil
 }
 
 // RootHash returns the seed for the first block.
 func (p *KVBlockTablePlanner) RootHash() string { return p.rootHash }
 
-// BlockHashes hashes complete blocks of UTF-8 bytes without advancing the plan.
-func (p *KVBlockTablePlanner) BlockHashes(prompt string) []string {
-	return p.hash(len(prompt), func(i int) uint32 { return uint32(prompt[i]) })
-}
-
-// HashBlocks takes model token IDs instead of UTF-8 bytes, also without
+// BlockHashes hashes complete blocks with the chosen tokenizer without
 // advancing the plan.
-func (p *KVBlockTablePlanner) HashBlocks(tokens []uint32) []string {
-	return p.hash(len(tokens), func(i int) uint32 { return tokens[i] })
+func (p *KVBlockTablePlanner) BlockHashes(prompt string) []string {
+	return p.HashBlocks(p.tokenizer.Encode(prompt))
 }
 
-func (p *KVBlockTablePlanner) hash(n int, token func(int) uint32) []string {
-	hashes := make([]string, n/p.blockSize)
+// HashBlocks hashes supplied model token IDs without advancing the plan.
+func (p *KVBlockTablePlanner) HashBlocks(tokens []uint32) []string {
+	hashes := make([]string, len(tokens)/p.blockSize)
 	if len(hashes) == 0 {
 		return hashes
 	}
@@ -72,7 +80,7 @@ func (p *KVBlockTablePlanner) hash(n int, token func(int) uint32) []string {
 	copy(block, p.rootHash)
 	for i := range hashes {
 		for j := 0; j < p.blockSize; j++ {
-			binary.LittleEndian.PutUint32(block[parentLen+4*j:], token(i*p.blockSize+j))
+			binary.LittleEndian.PutUint32(block[parentLen+4*j:], tokens[i*p.blockSize+j])
 		}
 		sum := sha256.Sum256(block)
 		hex.Encode(block[:parentLen], sum[:])
@@ -81,10 +89,10 @@ func (p *KVBlockTablePlanner) hash(n int, token func(int) uint32) []string {
 	return hashes
 }
 
-// Plan compares a byte-token prompt to the last plan. Only matching full
+// Plan compares a tokenized prompt to the last plan. Only matching full
 // blocks wholly within frozenTokens are counted as pinned.
 func (p *KVBlockTablePlanner) Plan(prompt string, frozenTokens int) KVBlockPlan {
-	return p.plan(p.BlockHashes(prompt), len(prompt), frozenTokens)
+	return p.PlanTokens(p.tokenizer.Encode(prompt), frozenTokens)
 }
 
 // PlanTokens is Plan for pre-tokenized model inputs.

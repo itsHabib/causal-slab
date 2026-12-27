@@ -12,7 +12,7 @@ import (
 )
 
 func TestSlabStablePrefixAndCompaction(t *testing.T) {
-	s, err := ecs.NewSlab(4096, 16, "tenant")
+	s, err := ecs.NewSlab(4096, 16, "tenant", ecs.ByteTokenizer{})
 	coreOK(t, err)
 	coreOK(t, s.PinInvariant("access", "require review"))
 	f := graphFact(t, s.EpistemicGraph, "path", "before")
@@ -48,7 +48,7 @@ func TestSlabStablePrefixAndCompaction(t *testing.T) {
 }
 
 func TestSlabReclaimsPaddingBeforeBudgetFailure(t *testing.T) {
-	s, err := ecs.NewSlab(96, 32, "")
+	s, err := ecs.NewSlab(96, 32, "", ecs.ByteTokenizer{})
 	coreOK(t, err)
 	graphFact(t, s.EpistemicGraph, "a", "x")
 	_, err = s.Pack("")
@@ -62,7 +62,7 @@ func TestSlabReclaimsPaddingBeforeBudgetFailure(t *testing.T) {
 }
 
 func TestSlabKeepsFittingDeltaIfRebuildNeedsAnotherPage(t *testing.T) {
-	s, err := ecs.NewSlab(160, 64, "")
+	s, err := ecs.NewSlab(160, 64, "", ecs.ByteTokenizer{})
 	coreOK(t, err)
 	graphFact(t, s.EpistemicGraph, "a", "x")
 	graphFact(t, s.EpistemicGraph, "b", strings.Repeat("y", 47))
@@ -84,7 +84,7 @@ func TestSlabFailedPackLeavesPreviousPlanIntact(t *testing.T) {
 	if _, err := ecs.NewSlab(0, 8, ""); err == nil {
 		t.Fatal("accepted zero budget")
 	}
-	s, err := ecs.NewSlab(160, 8, "")
+	s, err := ecs.NewSlab(160, 8, "", ecs.ByteTokenizer{})
 	coreOK(t, err)
 	graphFact(t, s.EpistemicGraph, "f", "abc")
 	first, err := s.Pack("hello")

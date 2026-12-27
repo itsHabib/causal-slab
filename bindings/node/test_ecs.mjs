@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  CLAIM_STALE, CLAIM_VALID, DEFAULT_MODEL, ECS, EpistemicGraph, KVBlockTablePlanner, PrefixStableSlab,
+  ByteTokenizer, CodeTokenizer, CLAIM_STALE, CLAIM_VALID, DEFAULT_MODEL, ECS, EpistemicGraph, KVBlockTablePlanner, PrefixStableSlab,
   compileHandoverCapsule, kvVramBytesEstimate, sha256Hex, toAnthropicMessages, toGeminiContents,
   toOpenAIMessages, toVllmGraniteRequest,
 } from './ecs.mjs';
@@ -77,22 +77,22 @@ test('confirmHypothesis checks live evidence revisions', () => {
 });
 
 test('block hashes are deterministic and chained', () => {
-  const p = new KVBlockTablePlanner({ pageSize: 4 });
+  const p = new KVBlockTablePlanner({ tokenizer: new ByteTokenizer(), pageSize: 4 });
   const a = p.blockHashes('aaaabbbbcccc');
   assert.deepEqual(a, p.blockHashes('aaaabbbbcccc'));
   assert.equal(a.length, 3);
   assert.equal(a[0], sha256Hex(sha256Hex('ecs-kv-root'), new Uint8Array([97, 0, 0, 0, 97, 0, 0, 0, 97, 0, 0, 0, 97, 0, 0, 0])));
   // Same vector as tests/test_ecs_sdk_and_compute.py::test_cross_sdk_parity_vector.
-  const parity = new KVBlockTablePlanner({ pageSize: 4, cacheSalt: 's' }).blockHashes('abcdefgh');
+  const parity = new KVBlockTablePlanner({ tokenizer: new ByteTokenizer(), pageSize: 4, cacheSalt: 's' }).blockHashes('abcdefgh');
   assert.equal(parity[parity.length - 1], 'a73a3823d1df40de8f94087087da56d04f60c5d47a429294bcb8378ffa0a0693');
   const b = p.blockHashes('Xaaabbbbcccc');
   for (let i = 0; i < 3; i += 1) assert.notEqual(a[i], b[i]);
-  const salted = new KVBlockTablePlanner({ pageSize: 4, cacheSalt: 'tenant-b' }).blockHashes('aaaabbbbcccc');
+  const salted = new KVBlockTablePlanner({ tokenizer: new ByteTokenizer(), pageSize: 4, cacheSalt: 'tenant-b' }).blockHashes('aaaabbbbcccc');
   assert.notEqual(salted[0], a[0]);
 });
 
 test('a trailing partial block is never hashed or reused', () => {
-  const p = new KVBlockTablePlanner({ pageSize: 4 });
+  const p = new KVBlockTablePlanner({ tokenizer: new ByteTokenizer(), pageSize: 4 });
   const first = p.plan('aaaabb', []);
   assert.equal(first.fullBlocks, 1);
   assert.equal(first.totalBlocks, 2);
@@ -102,7 +102,7 @@ test('a trailing partial block is never hashed or reused', () => {
 });
 
 test('append-only growth reuses the prefix; pinned counts only frozen blocks', () => {
-  const p = new KVBlockTablePlanner({ pageSize: 4 });
+  const p = new KVBlockTablePlanner({ tokenizer: new ByteTokenizer(), pageSize: 4 });
   p.plan('aaaabbbbcccc', []);
   const next = p.plan('aaaabbbbccccdddd', p.lastHashes, { frozenTokens: 4 });
   assert.equal(next.reusedVramBlocks, 3);
@@ -176,7 +176,7 @@ test('stepPrompt never emits stale claims as valid and reports KV reuse', () => 
   assert.deepEqual([...b1.staleClaimIds], ['c1']);
   assert.ok(b1.kv.reused >= 1);
   assert.ok(b1.kv.pinned >= 1);
-  assert.equal(b1.kv.total, Math.ceil(new TextEncoder().encode(b1.prompt).length / 16));
+  assert.equal(b1.kv.total, Math.ceil(new CodeTokenizer().encode(b1.prompt).length / 16));
   assert.match(b1.prompt, /INVARIANT inv:no-secrets/);
 });
 
@@ -322,4 +322,85 @@ test('regression: duplicate deps in staleCone, verifier reason preserves claim t
   assert.equal(mem.graph.getClaim('B').claim, 'original B claim');
   assert.equal(mem.graph.getClaim('C').claim, 'original C claim');
   assert.equal(rep.reasons.B, 'VALID: checked');
+});
+
+// A lossless local model stand-in with a token spanning a record boundary.
+const joinNewline = {
+  encode(text) {
+    return [...text.matchAll(/\n\[|./gsu)].map(([piece]) => piece === '\n[' ? 0xffffffff : piece.codePointAt(0));
+  },
+};
+
+test('shared golden token IDs, block hashes and partial tails', () => {
+  const path = new URL('../../sdk/go/testdata/tokenizer.json', import.meta.url);
+  const codecs = { 'code-v1': undefined, byte: new ByteTokenizer(), 'join-newline': joinNewline };
+  for (const row of JSON.parse(readFileSync(path, 'utf8'))) {
+    const p = new KVBlockTablePlanner({ pageSize: row.size, cacheSalt: row.salt, tokenizer: codecs[row.codec] });
+    assert.deepEqual([...p.tokenizer.encode(row.text)], row.ids);
+    const plan = p.plan(row.text);
+    assert.deepEqual(plan.blockHashes, row.hashes);
+    assert.equal(plan.totalTokens, row.ids.length);
+    assert.equal(plan.partialTailTokens, row.ids.length % row.size);
+    assert.equal(p.plan(row.ids).reusedVramBlocks, row.hashes.length);
+  }
+});
+
+test('ECS defaults to code-v1 and preserves byte handover envelopes', () => {
+  const mem = new ECS({ pageSize: 16 });
+  assert.equal(mem.tokenizer.id, 'code-v1');
+  mem.observeFact('cfg', 'function parseUser() { return true; } // 🦊');
+  const b = mem.stepPrompt({ query: 'Explain the result.' });
+  const codec = new CodeTokenizer();
+  assert.equal(b.slab.promptTokens, codec.encode(b.prompt).length);
+  assert.ok(b.slab.promptTokens < Buffer.byteLength(b.prompt));
+  assert.equal(b.slab.frozenPrefixTokens, codec.encode(b.frozenPrefix).length);
+  assert.equal(b.slab.frozenPrefixTokens % 16, 0);
+  assert.equal(toVllmGraniteRequest(b).metadata.frozen_prefix_tokens, b.slab.frozenPrefixTokens);
+  const capsule = mem.handover();
+  assert.equal(capsule.totalTokens, Buffer.byteLength(capsule.renderedPrompt));
+});
+
+test('custom codec counts only stable IDs across a mutable seam', () => {
+  const mem = new ECS({ pageSize: 1, tokenizer: joinNewline });
+  mem.observeFact('cfg', 'π');
+  mem.stepPrompt();
+  const b = mem.stepPrompt();
+  const frozen = joinNewline.encode(b.frozenPrefix).length - 1;
+  assert.equal(b.slab.promptTokens, joinNewline.encode(b.prompt).length);
+  assert.equal(b.slab.frozenPrefixTokens, frozen);
+  assert.equal(b.kv.pinned, frozen);
+  assert.equal(toVllmGraniteRequest(b).metadata.frozen_prefix_tokens, frozen);
+  assert.equal(b.slab.pageMap.filter(p => p.zone === 'FROZEN_PREFIX').length, frozen);
+});
+
+test('invalid IDs and unpaired surrogates never enter plan history', () => {
+  const p = new KVBlockTablePlanner({ pageSize: 2 });
+  p.plan([12, 34]);
+  assert.throws(() => p.plan('\ud800'), /Unicode/);
+  for (const id of [-1, 0x100000000, 1.5, NaN, true, '1']) {
+    assert.throws(() => p.plan([98, 76, id]), /32-bit/);
+    assert.throws(() => p.blockHashes([98, 76, id]), /32-bit/);
+  }
+  assert.equal(p.plan([12, 34]).reusedVramBlocks, 1);
+});
+
+test('a rejected model encoding can be retried without duplicating staged writes', () => {
+  let offline = true;
+  const slab = new PrefixStableSlab({
+    tokenizer: {
+      encode(text) {
+        if (offline && text.startsWith('[b@r1]')) throw new Error('codec unavailable');
+        return joinNewline.encode(text);
+      },
+    },
+  });
+  slab.put('a', 'first');
+  slab.put('b', 'second');
+  assert.throws(() => slab.commitTurn(), /codec unavailable/);
+  offline = false;
+  const turn = slab.commitTurn();
+  assert.equal(turn.turnIndex, 0);
+  assert.equal(turn.deltaTail, '[a@r1]\nfirst\n[b@r1]\nsecond\n');
+  assert.equal(turn.deadTokens, 0);
+  assert.equal(turn.cachedTokens, 0);
 });

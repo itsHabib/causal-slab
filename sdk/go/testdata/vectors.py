@@ -1,5 +1,6 @@
 """Deterministic Python reference vectors, signed by the actual in-memory WSGI service."""
 from contextlib import closing
+from functools import partial
 from io import BytesIO
 import json
 from pathlib import Path
@@ -9,7 +10,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from ecs import KVBlockTablePlanner
+from context_mmu.tokenizer import ByteTokenizer
+from ecs import ECS, KVBlockTablePlanner
 from ecs.service import ECSCloudService
 
 SEED = 2026122701
@@ -33,7 +35,8 @@ def vectors(service):
 
     rng = Random(SEED)
     for n in range(1, 129):
-        with patch("ecs.service.secrets.token_hex", return_value=f"{n:024x}"):
+        with patch("ecs.service.secrets.token_hex", return_value=f"{n:024x}"), \
+             patch("ecs.service.ECS", partial(ECS, tokenizer=ByteTokenizer())):
             sid = post("/v1/slabs", {"budget_tokens": 65536})["slab_id"]
         base = "/v1/slabs/" + sid
         claims = []
@@ -63,7 +66,7 @@ def vectors(service):
             raise ValueError("Invalid reference capsule")
         size = (16, 31, 64, 128)[n % 4]
         salt = f"tenant:{n}/π" if n % 3 else ""
-        planner = KVBlockTablePlanner(block_size=size, cache_salt=salt)
+        planner = KVBlockTablePlanner(block_size=size, cache_salt=salt, tokenizer=ByteTokenizer())
         tokens = [0, 255, 65536, 2**32 - 1] + [rng.getrandbits(32) for _ in range(3 * size)]
         yield {
             "graph": graph, "slab_id": sid, "prompt": prompt, "size": size, "salt": salt,
