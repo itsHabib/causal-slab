@@ -1,5 +1,7 @@
-// Package cluster implements bounded KV prefix placement and monotone
-// graph invalidation for replicas with a single writer per generation.
+// Package cluster replicates revisioned facts and failed fixes across writers
+// and routes frozen prefixes to healthy workers. Node serves JSON-RPC over
+// streams or HTTP. ShardReplica retains the single-writer invalidation protocol
+// for a frozen graph generation.
 package cluster
 
 import (
