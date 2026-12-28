@@ -218,8 +218,24 @@ class _Parser:
                 shadow.add(t[i + 1])
                 if t[i + 2] == "=" and t[i + 3] == "new":
                     receivers[t[i + 1]] = self.receiver(i + 4)
+        # A nested callback shadows module bindings only inside its own
+        # parameter list and body. Later sibling expressions still see them.
+        hidden_until = {}
         for i in range(start, end):
             word = t[i]
+            if word == "(" or _NAME.fullmatch(word):
+                arrow = self.skip(i)
+                if arrow < end and t[arrow] == "=>":
+                    body = arrow + 1
+                    limit = (self.skip(body) if t[body] == "{" else
+                             self.find(body, end, {",", ";", ")", "]", "}"}))
+                    arg = i + int(word == "(")
+                    while arg < arrow:
+                        if _NAME.fullmatch(t[arg]):
+                            hidden_until[t[arg]] = max(limit, hidden_until.get(t[arg], 0))
+                        arg = self.find(arg, arrow, {","}) + 1
+            if i < hidden_until.get(word, 0):
+                continue
             if not _NAME.fullmatch(word) or t[i - 1] in (".", "?."):
                 continue
             if (t[i + 1] == ":" and t[i - 1] in ("{", ",")) or word in _DECL:
@@ -432,7 +448,8 @@ class _Parser:
             elif default:
                 end = self.statement(i, stop)
                 name = t[i]
-                if i + 1 != end and t[i + 1] != ";":
+                if (not _NAME.fullmatch(name) or name in {"true", "false", "null"}
+                        or i + 1 != end and t[i + 1] != ";"):
                     name = "default"
                     self.module.declare(name, self.span(start, end), self.value_refs(i, end))
                 i = end

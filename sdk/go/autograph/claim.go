@@ -26,14 +26,16 @@ func DeriveClaim(s *ecs.Slab, id, text string) (ecs.DerivedClaimNode, error) {
 		facts, claims, _ := tx.Snapshot()
 		live := make(map[string]bool)
 		for _, f := range facts {
-			if strings.HasPrefix(f.ID, bodyPrefix) && f.Content != "deleted" {
-				live[strings.TrimPrefix(f.ID, bodyPrefix)] = true
+			if key, ok := strings.CutPrefix(f.ID, bodyPrefix); ok {
+				if kind, _, present := strings.Cut(f.Content, " "); present {
+					live["auto:"+kind+":"+key] = true
+				}
 			}
 		}
 		names := map[string]map[string]ecs.Revision{}
 		for _, c := range claims {
 			key := suffix(c.ID)
-			if c.ID == key || !live[key] {
+			if c.ID == key || !live[c.ID] {
 				continue
 			}
 			escaped, title, _ := strings.Cut(key, "#")

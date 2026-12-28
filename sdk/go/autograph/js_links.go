@@ -3,6 +3,8 @@ package autograph
 import (
 	"path"
 	"strings"
+
+	"github.com/itsHabib/causal-slab/sdk/go/autograph/internal/goparse"
 )
 
 type jsGraph map[string]*jsModule
@@ -123,6 +125,7 @@ func (g jsGraph) resolve(symbols map[string]Symbol) {
 		resolved := map[string]string{}
 		for _, d := range module.symbols {
 			calls := map[string]bool{}
+			var bindings []string
 			for name := range d.refs {
 				target, ok := resolved[name]
 				if !ok {
@@ -131,9 +134,10 @@ func (g jsGraph) resolve(symbols map[string]Symbol) {
 				}
 				if target != "" && target != d.id {
 					calls[target] = true
+					bindings = append(bindings, "#"+quote(name)+"="+target)
 				}
 			}
-			symbols[d.id] = Symbol{Digest: d.sum, Calls: sortedKeys(calls)}
+			symbols[d.id] = Symbol{Digest: goparse.BoundDigest(d.sum, bindings), Calls: sortedKeys(calls)}
 		}
 	}
 }

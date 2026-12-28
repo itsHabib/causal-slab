@@ -229,3 +229,111 @@ function other() { return sum(4,5) }
 		t.Fatal("duplicate titles were guessed", inv)
 	}
 }
+
+func TestTypeScriptHeadersTableAndCallbackScope(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "rules.ts", `export const cases = [[1, 2, 3]];
+export function step(x:number) { return x+1 }
+export function unused() { return 2 }
+export function pick<T extends {id: number}>(v:T) { return step(v.id) }
+export async function read(v:number): Promise<{id:number}> { return {id:step(v)} }
+export function mapped(v:number) { return [step(v)].map(unused => unused+1) }
+export function outer(v:number) { return [v].map((unused)=>unused+1).length+unused() }
+test.each(cases)('adds', (a,b,c)=>expect(a+b).toBe(c))
+test('example',()=>read(1))
+`)
+	inv, err := autograph.Scan(root)
+	check(t, err)
+	if len(inv.Unparsed) != 0 {
+		t.Fatal(inv.Unparsed)
+	}
+	for _, n := range []string{"pick", "read", "mapped"} {
+		calls(t, inv, "auto:symbol:rules.ts#"+n, "auto:symbol:rules.ts#step")
+	}
+	calls(t, inv, "auto:symbol:rules.ts#outer", "auto:symbol:rules.ts#unused")
+	calls(t, inv, "auto:test:rules.ts#adds", "auto:symbol:rules.ts#cases")
+	s := memory(t)
+	scan(t, s, root)
+	edit(t, root, "rules.ts", "1, 2, 3", "1, 2, 4")
+	if r := scan(t, s, root); !slices.Equal(r.StaleCone, []string{"auto:symbol:rules.ts#cases", "auto:test:rules.ts#adds", "auto:claim:rules.ts#adds"}) {
+		t.Fatal(r)
+	}
+}
+
+func TestGoInheritedInitializersAndIota(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "palette.go", `package palette
+const Base = 4
+const (
+    Red = Base+iota
+    Blue
+    Yellow = 20
+    Green
+)
+func Color() int { return Blue }
+func Alt() int { return Green }
+`)
+	write(t, root, "color_test.go", `package palette
+func TestColor(){_=Color()}
+func TestAlt(){_=Alt()}
+`)
+	inv, err := autograph.Scan(root)
+	check(t, err)
+	calls(t, inv, "auto:symbol:palette.go#Blue", "auto:symbol:palette.go#Base")
+	s := memory(t)
+	scan(t, s, root)
+	edit(t, root, "palette.go", "Base+iota", "10+Base+iota")
+	changed := scan(t, s, root)
+	want := []string{"auto:symbol:palette.go#Blue", "auto:symbol:palette.go#Red", "auto:symbol:palette.go#Color", "auto:test:color_test.go#TestColor", "auto:claim:color_test.go#TestColor"}
+	if !slices.Equal(changed.StaleCone, want) {
+		t.Fatalf("wrong cone for inherited value: %v", changed)
+	}
+	inv, err = autograph.Scan(root)
+	check(t, err)
+	_, err = autograph.Rebuild(s, inv)
+	check(t, err)
+	edit(t, root, "palette.go", "    Blue", "    _\n    Blue")
+	r := scan(t, s, root)
+	if !slices.Equal(r.StaleCone, slices.Delete(slices.Clone(want), 1, 2)) {
+		t.Fatalf("iota position edit reached unrelated constants: %v", r)
+	}
+}
+
+func TestImportPermutationChangesBindingDigest(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "go.mod", "module sample\n")
+	write(t, root, "one/values.go", "package values\nfunc Value() int { return 9 }")
+	write(t, root, "two/values.go", "package values\nfunc Value() int { return 2 }")
+	write(t, root, "run.go", `package main
+import a "sample/one"
+import b "sample/two"
+func Difference() int {return a.Value()-b.Value()}
+func Fixed() int {return 3}
+`)
+	write(t, root, "defs.js", "export const high=9, low=2")
+	write(t, root, "run.js", "import {high as a, low as b} from './defs'\nexport function diff(){return a-b}")
+	s := memory(t)
+	scan(t, s, root)
+	edit(t, root, "run.go", "a \"sample/one\"\nimport b", "b \"sample/one\"\nimport a")
+	edit(t, root, "run.js", "high as a, low as b", "low as a, high as b")
+	if r := scan(t, s, root); !slices.Equal(r.StaleCone, []string{"auto:symbol:run.go#Difference", "auto:symbol:run.js#diff"}) {
+		t.Fatal("permuted references disappeared", r)
+	}
+}
+
+func TestRetiredTitleCannotBlockCurrentSymbol(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "a.js", "test('step',()=>1)")
+	s := memory(t)
+	scan(t, s, root)
+	write(t, root, "a.js", "function step(){return 3}\ntest('step',()=>step())")
+	inv, err := autograph.Scan(root)
+	check(t, err)
+	_, err = autograph.Rebuild(s, inv)
+	check(t, err)
+	c, err := autograph.DeriveClaim(s, "new", "Use `a.js#step` now")
+	check(t, err)
+	if len(c.Requires) != 1 || c.Requires[0].ID != "auto:symbol:a.js#step" {
+		t.Fatal(c)
+	}
+}

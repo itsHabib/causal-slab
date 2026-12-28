@@ -81,7 +81,7 @@ A scan of `limits/rules.go` records a file digest and separate declaration diges
 | `auto:test:gate/gate_test.go#TestShortReply` | Pins the test body and `Accept` |
 | `auto:claim:gate/gate_test.go#TestShortReply` and `save` | Two independent conclusions that cite the test |
 
-Changing an import to point at another local symbol also changes the caller's observation. Mutually recursive declarations share their group's body pins and external dependencies. This keeps the slab acyclic and preserves invalidation in either direction. The `auto:` namespace is reserved. File and name components use percent encoding.
+Each declaration digest includes its resolved local references. Even swapping the names of two imports changes the caller's observation when it still calls both functions. Mutually recursive declarations share their group's body pins and external dependencies. This keeps the slab acyclic and preserves invalidation in either direction. The `auto:` namespace is reserved. File and name components use percent encoding.
 
 ## Scope and limits
 

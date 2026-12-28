@@ -35,6 +35,16 @@ func sortedKeys[T any](m map[string]T) []string {
 
 func Digest(data []byte) string { return fmt.Sprintf("sha256:%x", sha256.Sum256(data)) }
 
+// BoundDigest preserves which reference selected which declaration, even
+// when an import edit only permutes an otherwise unchanged set of targets.
+func BoundDigest(sum string, bindings []string) string {
+	if len(bindings) == 0 {
+		return sum
+	}
+	slices.Sort(bindings)
+	return Digest([]byte(sum + "\n" + strings.Join(bindings, "\n")))
+}
+
 // Match quote(..., safe="/") across SDKs.
 func Quote(text string) string {
 	const hex = "0123456789ABCDEF"
@@ -193,7 +203,10 @@ func (g *Graph) Parse(file string, src []byte) bool {
 				return false
 			}
 		case *ast.GenDecl:
-			for _, spec := range d.Specs {
+			var initializer *ast.ValueSpec
+			var repeated string
+			var iotaUsed bool
+			for index, spec := range d.Specs {
 				var node ast.Node = spec
 				if len(d.Specs) == 1 {
 					node = d
@@ -204,9 +217,39 @@ func (g *Graph) Parse(file string, src []byte) bool {
 						return false
 					}
 				case *ast.ValueSpec:
+					if d.Tok == token.CONST && len(s.Values) > 0 {
+						initializer, iotaUsed = s, false
+						start := s.Values[0].Pos()
+						if s.Type != nil {
+							start = s.Type.Pos()
+						}
+						repeated = Digest(src[f.Offset(start):f.Offset(s.End())])
+						ast.Inspect(s, func(n ast.Node) bool {
+							if id, ok := n.(*ast.Ident); ok && id.Name == "iota" {
+								iotaUsed = true
+							}
+							return !iotaUsed
+						})
+					}
 					for _, id := range s.Names {
 						if !add(id, id.Name, node, false) {
 							return false
+						}
+						if d.Tok != token.CONST || id.Name == "_" {
+							continue
+						}
+						if initializer == nil {
+							return false
+						}
+						decl := &decls[len(decls)-1]
+						if initializer != s {
+							// Go repeats the most recent initializer, including
+							// its type and dependencies, for omitted values.
+							decl.node = initializer
+							decl.sum = Digest([]byte(decl.sum + "\n" + repeated))
+						}
+						if iotaUsed {
+							decl.sum = Digest([]byte(decl.sum + "\niota=" + strconv.Itoa(index)))
 						}
 					}
 				}
@@ -247,17 +290,19 @@ func (g *Graph) Resolve(symbols map[string]Symbol) {
 		g.check(p)
 		for _, d := range p.decls {
 			calls := map[string]bool{}
+			var bindings []string
 			ast.Inspect(d.node, func(n ast.Node) bool {
 				if ident, ok := n.(*ast.Ident); ok {
 					if obj := g.info.Uses[ident]; obj != nil {
 						if target := g.definitions[obj.Pos()]; target != "" && target != d.id {
 							calls[target] = true
+							bindings = append(bindings, strconv.Itoa(int(ident.Pos()-d.node.Pos()))+"="+target)
 						}
 					}
 				}
 				return true
 			})
-			symbols[d.id] = Symbol{Digest: d.sum, Calls: sortedKeys(calls)}
+			symbols[d.id] = Symbol{Digest: BoundDigest(d.sum, bindings), Calls: sortedKeys(calls)}
 		}
 	}
 }

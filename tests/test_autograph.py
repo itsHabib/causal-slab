@@ -468,6 +468,96 @@ class AutographTests(unittest.TestCase):
         ])
         self.assertFresh("auto:symbol:page.ts#hidden")
 
+    def test_swapping_import_names_changes_evidence_even_with_the_same_callees(self):
+        self.write("defs.py", "def high(): return 9\ndef low(): return 2")
+        self.write("defs.js", "export const high=9, low=2")
+        py = self.write("run.py", """
+            from defs import high as a, low as b
+            def diff(): return a()-b()
+            def fixed(): return 7
+            def test_diff(): assert diff() == 7
+        """)
+        js = self.write("run.js", """
+            import {high as a, low as b} from './defs'
+            export function diff(){return a-b}
+            export function fixed(){return 7}
+            test('delta',()=>expect(diff()).toBe(7))
+        """)
+        self.observe()
+        for path in py, js:
+            self.change(path, "high as a, low as b", "low as a, high as b")
+        self.assertEqual(set(self.observe()["stale_cone"]), {
+            "auto:symbol:run.py#diff", "auto:test:run.py#test_diff", "auto:claim:run.py#test_diff",
+            "auto:symbol:run.js#diff", "auto:test:run.js#delta", "auto:claim:run.js#delta",
+        })
+        self.assertFresh("auto:symbol:run.js#fixed", "auto:symbol:run.py#fixed")
+
+    def test_removed_method_leaves_class_and_sibling_test_current(self):
+        file = self.write("app.py", """
+            class Counter:
+                def value(self): return 1
+
+                def other(self): return 2
+            def test_value(): assert Counter().value() == 1
+            def test_other(): assert Counter().other() == 2
+        """)
+        self.observe()
+        self.change(file, "    def value(self): return 1\n", "")
+        self.assertEqual(self.observe()["stale_cone"], [
+            "auto:symbol:app.py#Counter.value", "auto:test:app.py#test_value", "auto:claim:app.py#test_value",
+        ])
+        self.assertFresh("auto:symbol:app.py#Counter", "auto:symbol:app.py#Counter.other",
+                         "auto:test:app.py#test_other")
+
+    def test_recursive_receiver_export_does_not_expand_indefinitely(self):
+        from ecs import _autograph_source as links
+
+        self.write("loop.ts", """
+            import * as self from "./loop"
+            export const value = new self.value.nested()
+            export function run() { return value.read() }
+        """)
+        substitute = links.substitute
+
+        def guarded(name, bindings):
+            self.assertLess(len(name), 128, "cyclic export kept appending member names")
+            return substitute(name, bindings)
+
+        with patch.object(links, "substitute", guarded):
+            self.assertEqual(scan(self.root)["unparsed"], [])
+
+    def test_generic_headers_table_data_and_nested_callback_scopes(self):
+        amount = self.write("amount.ts", "export default 42;")
+        self.write("app.ts", """
+            import step from './amount'
+            export const cases = [[1, 2, 3]]
+            export function read<T extends {id: number}>(v:T) { return v.id + step }
+            export async function row(): Promise<{id:number}> { return {id:step} }
+            export function outer(){ return [7].map((step)=>step+1).length+step }
+            export function local(){ return [7].map(step=>step+1) }
+            test.each(cases)('adds', (a,b,c)=>expect(a+b).toBe(c))
+        """)
+        self.observe()
+        self.change(amount, "42", "43")
+        self.assertEqual(set(self.observe()["stale_cone"]), {
+            "auto:symbol:amount.ts#default", "auto:symbol:app.ts#read", "auto:symbol:app.ts#row",
+            "auto:symbol:app.ts#outer",
+        })
+        self.assertFresh("auto:symbol:app.ts#local", "auto:test:app.ts#adds")
+        self.observe(rebuild=True)
+        self.change(self.root / "app.ts", "1, 2, 3", "1, 2, 4")
+        self.assertEqual(self.observe()["stale_cone"], [
+            "auto:symbol:app.ts#cases", "auto:test:app.ts#adds", "auto:claim:app.ts#adds",
+        ])
+
+    def test_retired_test_name_does_not_hide_live_declaration(self):
+        self.write("a.js", "test('step',()=>1)")
+        self.observe()
+        self.write("a.js", "function step(){return 3}\ntest('step',()=>step())")
+        self.observe(rebuild=True)
+        claim = self.slab.derive_claim("new", "Use `a.js#step` now")
+        self.assertEqual(claim.requires, (("auto:symbol:a.js#step", 1),))
+
     def test_cli_inventory_and_zero_wiring_claim_persist_across_processes(self):
         db = self.root / "app.db"
         rule = self.write("calc.py", "def twice(x): return x * 2")

@@ -142,7 +142,10 @@ def _observations(files: dict, symbols: dict, unparsed: set) -> dict[str, str]:
             raise ValueError(f"invalid symbol observation for {key!r}")
         # Include the resolved edges so an import-only rebind changes the
         # caller even when its declaration bytes are identical.
-        updates[body] = "\n".join([digest, *calls])
+        # The same path and name can change kind when a newly added symbol
+        # occupies the name of a JavaScript test. Keep only the current alias.
+        kind = "test" if key.startswith(_TEST) else "symbol"
+        updates[body] = "\n".join([kind + " " + digest, *calls])
     return updates
 
 
@@ -263,7 +266,8 @@ def derive_auto_claim(slab: ECS, id: str, claim: str, *, confidence: float = 1.0
                 continue
             key = _key(node.id)
             fact = slab.graph.get_fact(_BODY + key)
-            if not fact or fact.full_content == "deleted":
+            kind = "test" if node.id.startswith(_TEST) else "symbol"
+            if not fact or not fact.full_content.startswith(kind + " "):
                 continue
             name = unquote(key.partition("#")[2])
             for alias in (node.id, key, unquote(key), name):

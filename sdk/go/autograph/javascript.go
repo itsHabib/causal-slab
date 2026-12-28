@@ -75,6 +75,36 @@ func (p *jsParser) find(i, end int, words ...string) int {
 	return min(i, end)
 }
 
+// Skip nested type arguments in a declaration header. A brace inside
+// Promise<{id:number}> or a generic constraint cannot start a function.
+func (p *jsParser) typeEnd(i, end int) int {
+	depth := 0
+	for ; i < end; i = p.skip(i) {
+		switch p.word(i) {
+		case "<":
+			depth++
+		case ">":
+			depth--
+			if depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	p.failed = true
+	return end
+}
+
+func (p *jsParser) header(i, end int, words ...string) int {
+	for i < end && !slices.Contains(words, p.word(i)) {
+		if p.word(i) == "<" {
+			i = p.typeEnd(i, end)
+		} else {
+			i = p.skip(i)
+		}
+	}
+	return min(i, end)
+}
+
 func (p *jsParser) statement(start, end int) int {
 	for i := start; i < end; i = p.skip(i) {
 		if p.word(i) == ";" {
@@ -167,7 +197,8 @@ func (p *jsParser) region(i, end int, suite string) {
 			}
 			stop := p.statement(i, end)
 			name = p.word(i)
-			if !p.ident(i) || i+1 != stop && p.word(i+1) != ";" {
+			if !p.ident(i) || name == "true" || name == "false" || name == "null" ||
+				i+1 != stop && p.word(i+1) != ";" {
 				name = "default"
 				p.declare(name, start, stop, p.valueRefs(i, stop, ""), false)
 			}
@@ -218,7 +249,11 @@ func (p *jsParser) test(start, end int, suite string) int {
 			p.region(body+1, p.t[body].close, suite+title+" > ")
 		}
 	} else {
-		p.declare(suite+title, start, last+1, p.refs(i+2, last, -1, ""), true)
+		refs := p.refs(i+2, last, -1, "")
+		for name := range p.refs(start+1, i, -1, "") {
+			refs[name] = true // includes the table passed to test.each(cases)
+		}
+		p.declare(suite+title, start, last+1, refs, true)
 	}
 	return last + 1
 }
@@ -364,12 +399,12 @@ func (p *jsParser) function(start, pos, stop int, owner string, def bool) (strin
 	if !p.ident(pos) && def {
 		name = "default"
 	}
-	args := p.find(pos, stop, "(", ";", "{")
+	args := p.header(pos, stop, "(", ";", "{")
 	if !p.ident(pos) && !def || args >= stop || p.word(args) != "(" {
 		p.failed = true
 		return "", stop
 	}
-	body := p.find(p.skip(args), stop, "{", ";")
+	body := p.header(p.skip(args), stop, "{", ";")
 	if p.word(body) == "{" && p.word(p.skip(body)) == "{" {
 		body = p.skip(body) // structural return type
 	}
@@ -394,7 +429,7 @@ func (p *jsParser) class(start, pos, stop int, def bool) (string, int) {
 	if !p.ident(pos) && def {
 		name = "default"
 	}
-	body := p.find(pos, stop, "{", ";")
+	body := p.header(pos, stop, "{", ";")
 	if !p.ident(pos) && !def || body >= stop || p.word(body) != "{" {
 		p.failed = true
 		return "", stop
@@ -407,7 +442,7 @@ func (p *jsParser) class(start, pos, stop int, def bool) (string, int) {
 		for slices.Contains(modifiers, p.word(i)) && p.word(i+1) != "(" {
 			i++
 		}
-		arg := p.find(i, last, "(", "=", ";", "{")
+		arg := p.header(i, last, "(", "=", ";", "{")
 		if arg < last && p.word(arg) == "(" && p.ident(i) {
 			method, end := p.function(first, i, last, name, false)
 			if method == "constructor" {
@@ -445,7 +480,7 @@ func (p *jsParser) valueRefs(start, end int, owner string) map[string]bool {
 		args++
 	}
 	if p.word(args) == "<" {
-		args = p.find(args+1, end, ">") + 1
+		args = p.typeEnd(args, end)
 	}
 	if p.word(args) == "(" && (p.word(p.skip(args)) == "=>" || p.word(p.skip(args)) == ":") {
 		return p.refs(p.skip(args)+1, end, args, owner)
@@ -495,8 +530,30 @@ func (p *jsParser) refs(start, end, params int, owner string) map[string]bool {
 			}
 		}
 	}
+	// Nested arrow parameters shadow imports only until their callback ends.
+	hiddenUntil := map[string]int{}
 	for i := start; i < end; i++ {
 		prev, name := p.word(i-1), p.word(i)
+		if arrow := p.skip(i); (name == "(" || p.ident(i)) && arrow < end && p.word(arrow) == "=>" {
+			body := arrow + 1
+			limit := p.skip(body)
+			if p.word(body) != "{" {
+				limit = p.find(body, end, ",", ";", ")", "]", "}")
+			}
+			arg := i
+			if name == "(" {
+				arg++
+			}
+			for ; arg < arrow; arg = p.find(arg, arrow, ",") + 1 {
+				if p.ident(arg) {
+					key := p.word(arg)
+					hiddenUntil[key] = max(hiddenUntil[key], limit)
+				}
+			}
+		}
+		if i < hiddenUntil[name] {
+			continue
+		}
 		if !p.ident(i) || prev == "." || prev == "?." || p.word(i+1) == ":" && (prev == "{" || prev == ",") {
 			continue
 		}

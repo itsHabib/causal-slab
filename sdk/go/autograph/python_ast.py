@@ -164,20 +164,22 @@ def parse_python(raw: bytes) -> Module:
             # Exclude methods from the class digest. A change to one method
             # must not invalidate every other user of the same class.
             name = prefix + node.name
-            parts, expressions = [], [*node.decorator_list, *node.bases, *node.keywords]
+            # Use only the header and non-method statements. Gaps left by
+            # removing a sibling method are not part of the class contract.
+            parts = [source[start:span(node.body[0])[0]].rstrip()]
+            expressions = [*node.decorator_list, *node.bases, *node.keywords]
             for child in node.body:
                 if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    left, right = span(child)
-                    parts.append(source[start:left])
-                    start = right
                     declare(child, name)
                 else:
+                    left, right = span(child)
+                    parts.append(source[left:right])
                     expressions.append(child)
             refs = _python_refs(expressions)
             for constructor in (name + ".__new__", name + ".__init__"):
                 if constructor in result.symbols:
                     refs.add(("", constructor))
-            result.declare(name, b"".join([*parts, source[start:end]]), refs)
+            result.declare(name, b"\x00".join(parts), refs)
         elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             if len(targets) == 1 and isinstance(targets[0], ast.Name):
@@ -252,6 +254,7 @@ def link(modules: dict[str, Module]) -> dict:
     def resolve(origin: str, ref: Reference):
         queue = [(origin, *ref, False)]
         seen = set()
+        expanded = set()
         while queue:
             key = queue.pop()
             path, spec, name, external = key
@@ -272,6 +275,11 @@ def link(modules: dict[str, Module]) -> dict:
                     return lexical[path, name]
                 first, _, tail = name.partition(".")
                 if tail and first in module.receivers:
+                    # An import cycle can grow the member suffix forever,
+                    # so full-name equality alone cannot ensure termination.
+                    if (path, first) in expanded:
+                        continue
+                    expanded.add((path, first))
                     name = module.receivers[first] + "." + tail
                     if (path, name) in lexical:
                         return lexical[path, name]
@@ -287,8 +295,18 @@ def link(modules: dict[str, Module]) -> dict:
     symbols = {}
     for (path, name), key in ids.items():
         symbol = modules[path].symbols[name]
-        calls = {target for ref in symbol.references if (target := resolve(path, ref)) and target != key}
-        symbols[key] = {"digest": symbol.digest, "calls": sorted(calls)}
+        # Swapping two aliases changes behavior even if the sorted set of
+        # callees and every byte of the caller stay the same.
+        calls, bindings = set(), []
+        for ref in symbol.references:
+            target = resolve(path, ref)
+            if target and target != key:
+                calls.add(target)
+                bindings.append(quote(ref[0]) + "#" + quote(ref[1]) + "=" + target)
+        digest = symbol.digest
+        if bindings:
+            digest = "sha256:" + hashlib.sha256("\n".join([digest, *sorted(bindings)]).encode()).hexdigest()
+        symbols[key] = {"digest": digest, "calls": sorted(calls)}
     return dict(sorted(symbols.items()))
 
 

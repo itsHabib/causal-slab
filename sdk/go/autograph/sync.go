@@ -96,6 +96,11 @@ func (inv Inventory) facts() (map[string]string, error) {
 			return nil, fmt.Errorf("autograph: invalid or duplicate symbol %q", id)
 		}
 		var content strings.Builder
+		if strings.HasPrefix(id, testPrefix) {
+			content.WriteString("test ")
+		} else {
+			content.WriteString("symbol ")
+		}
 		content.WriteString(symbol.Digest)
 		for i, dep := range symbol.Calls {
 			if _, ok := inv.Symbols[dep]; !ok || dep == id || i > 0 && dep <= symbol.Calls[i-1] {
