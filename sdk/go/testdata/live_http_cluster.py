@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 import json
+import os
 from pathlib import Path
 import sys
 import threading
@@ -46,6 +47,20 @@ def main() -> int:
         service = ECSCloudService(db_path=":memory:", signing_secret="ecs-interop-fixture")
         stack.callback(service.close)
         token = str(service.meter.issue_paid_key("pro", daily_limit=500_000)["api_key"])
+
+        if os.environ.get("ECS_TEST_OFFLINE") == "1":
+            # Ports are identifiers in the pipe protocol. No server is opened.
+            from pipe_wsgi import serve
+            apps = {"127.0.0.1:8000": service}
+            urls = {}
+            for index, name in enumerate(worker_names, 1):
+                host = f"127.0.0.1:{8000 + index}"
+                apps[host] = ShardReplica("project", mem.graph)
+                urls[name] = "http://" + host
+            print(json.dumps({"service_url": "http://127.0.0.1:8000", "api_key": token,
+                              "workers": urls, "expected_routes": expected_routes}), flush=True)
+            serve(lambda req: apps[req["host"]])
+            return 0
 
         svc_srv = create_http_server(service, host="127.0.0.1", port=0)
         stack.callback(svc_srv.server_close)

@@ -1,11 +1,36 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {start} from './server.mjs';
+import {Readable} from 'node:stream';
+import {ContextMMU} from '../bindings/node/index.mjs';
+import {handler, start} from './server.mjs';
 import './local-bpe.js';
 import './replays.js';
 
+async function openLab() {
+  if (process.env.ECS_TEST_OFFLINE !== '1') return {...await start(0), fetch: globalThis.fetch};
+  const engine = new ContextMMU();
+  const dispatch = handler(engine);
+  const url = 'http://127.0.0.1:8000';
+  function request(address, {method='GET', headers, body}={}) {
+    const target = new URL(address);
+    const req = Object.assign(Readable.from(body ? [body] : []), {
+      method, url: target.pathname + target.search, socket: {localPort: 8000},
+      headers: {host: target.host, ...Object.fromEntries(new Headers(headers))},
+    });
+    return new Promise(resolve => {
+      let options;
+      dispatch(req, {
+        writeHead(status, headers) { options = {status, headers}; },
+        end(data) { resolve(new Response(data, options)); },
+      });
+    });
+  }
+  return {url, fetch: request, close: () => engine.close()};
+}
+
 test('the lab serves exactly the recorded Rust answers for all settings',async t => {
-  const lab = await start(0);
+  const lab = await openLab();
+  const {fetch} = lab;
   t.after(()=>lab.close());
   assert.equal((await fetch(lab.url)).status,200);
   const {traces,vocabulary} = globalThis.mmuReplays;
@@ -45,7 +70,8 @@ test('the lab serves exactly the recorded Rust answers for all settings',async t
 });
 
 test('bad settings are rejected and the next experiment still runs',async t => {
-  const lab = await start(0);
+  const lab = await openLab();
+  const {fetch} = lab;
   t.after(()=>lab.close());
   for (const [path,status] of [['/api/replay?provider=unknown&budget=96&pause=1',400],
        ['/api/replay?provider=openai&budget=-1&pause=0',400],['/nonexistent',404]]) {

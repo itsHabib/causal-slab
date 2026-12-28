@@ -293,8 +293,11 @@ os._exit(27)
     def http_service(self):
         # Use a private loopback port, disposable trial key and test database only.
         env = {k: v for k, v in os.environ.items() if not k.startswith("ECS_")}
-        with subprocess.Popen([sys.executable, "-B", "-m", "ecs", "service", "--db", str(self.path),
+        offline = os.environ.get("ECS_TEST_OFFLINE") == "1"
+        module = "tests._wsgi" if offline else "ecs"
+        with subprocess.Popen([sys.executable, "-B", "-m", module, "service", "--db", str(self.path),
                                "--host", "127.0.0.1", "--port", "0"], stdout=subprocess.PIPE,
+                              stdin=subprocess.PIPE if offline else None,
                               stderr=subprocess.PIPE, text=True, env=env) as server:
             try:
                 banner = queue.Queue()
@@ -307,6 +310,12 @@ os._exit(27)
                 self.assertIn("ephemeral_ram_only=False", line)
 
                 def request(endpoint, data=None, key=None, *, status=200, method="POST"):
+                    if offline:
+                        body = (data or {}) if method == "POST" else None
+                        print(json.dumps([method, "/v1/" + endpoint, body, key]), file=server.stdin, flush=True)
+                        code, result = json.loads(server.stdout.readline())
+                        self.assertEqual(code, status)
+                        return result
                     with closing(http.client.HTTPConnection("127.0.0.1", int(match[1]), timeout=10)) as conn:
                         headers = {"Content-Type": "application/json"}
                         if key:
@@ -326,6 +335,11 @@ os._exit(27)
     def test_loopback_start_does_not_require_reverse_dns(self):
         from unittest.mock import patch
         from ecs.service import create_http_server
+
+        if os.environ.get("ECS_TEST_OFFLINE") == "1":
+            double = patch("socketserver.socket.socket")
+            double.start().return_value.getsockname.return_value = ("127.0.0.1", 8000)
+            self.addCleanup(double.stop)
 
         with patch("socket.getfqdn", side_effect=AssertionError("unexpected resolver call")):
             with create_http_server(lambda *_: (), host="127.0.0.1", port=0) as server:

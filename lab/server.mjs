@@ -50,15 +50,20 @@ async function route(engine, req, res) {
   send(res,404,{error:'Unknown lab route'});
 }
 
-export async function start(port=8765) {
-  const engine = new ContextMMU();
-  const server = createServer((req,res) => {
+// Keep request handling independent of TCP so the same lab can run on pipes.
+export function handler(engine) {
+  return (req,res) => {
     route(engine,req,res).catch(error => {
       const badInput = error instanceof TypeError || error instanceof SyntaxError;
       if (!badInput) console.error(error);
       send(res,badInput ? 400 : 500,{error:error.message});
     });
-  });
+  };
+}
+
+export async function start(port=8765) {
+  const engine = new ContextMMU();
+  const server = createServer(handler(engine));
   try {
     await engine.encode({kind:'demo'},['ready']);
     server.listen(port,'127.0.0.1');

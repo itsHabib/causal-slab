@@ -34,6 +34,7 @@ func (w wsgiTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	err := w.send.Encode(map[string]string{
+		"host":   req.URL.Host,
 		"method": req.Method, "path": req.URL.Path, "body": string(data),
 		"account": req.Header.Get("X-API-Key"), "type": req.Header.Get("Content-Type"),
 		"min_epoch": req.Header.Get("X-ECS-Min-Epoch"),

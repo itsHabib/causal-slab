@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"slices"
@@ -35,7 +36,8 @@ func loopbackAvailable(t *testing.T) bool {
 }
 
 func TestCloudClientLiveLoopbackHTTP(t *testing.T) {
-	if !loopbackAvailable(t) {
+	offline := os.Getenv("ECS_TEST_OFFLINE") == "1"
+	if !offline && !loopbackAvailable(t) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -58,7 +60,8 @@ func TestCloudClientLiveLoopbackHTTP(t *testing.T) {
 		}
 	}()
 
-	line, err := bufio.NewReader(stdout).ReadBytes('\n')
+	reader := bufio.NewReader(stdout)
+	line, err := reader.ReadBytes('\n')
 	if err != nil {
 		t.Fatalf("read live cluster startup banner: %v: %s", err, stderr.String())
 	}
@@ -73,8 +76,12 @@ func TestCloudClientLiveLoopbackHTTP(t *testing.T) {
 		t.Fatalf("unexpected live cluster endpoints: %+v", boot)
 	}
 
-	// nil transport exercises Go's real net/http DefaultTransport over TCP loopback.
-	client, err := ecs.NewCloudClient(boot.ServiceURL, boot.APIKey, nil)
+	// Keep the wire assertions identical with or without loopback permission.
+	var transport http.RoundTripper
+	if offline {
+		transport = wsgiTransport{json.NewEncoder(stdin), json.NewDecoder(reader)}
+	}
+	client, err := ecs.NewCloudClient(boot.ServiceURL, boot.APIKey, transport)
 	coreOK(t, err)
 
 	slab, err := client.CreateSlab(ctx, ecs.SlabOptions{BudgetTokens: 8192, PageSize: 64})
@@ -144,7 +151,7 @@ func TestCloudClientLiveLoopbackHTTP(t *testing.T) {
 	}
 	replicaClients := make(map[string]*ecs.CloudClient, len(workerNames))
 	for _, name := range workerNames {
-		rc, err := ecs.NewCloudClient(boot.Workers[name], "", nil)
+		rc, err := ecs.NewCloudClient(boot.Workers[name], "", transport)
 		coreOK(t, err)
 		replicaClients[name] = rc
 	}

@@ -48,3 +48,30 @@ def wsgi_transport():
     with patch("ecs.service.make_server") as make_server, patch("urllib.request.urlopen", open_request):
         make_server.return_value.server_port = 80
         yield
+
+
+if __name__ == "__main__":
+    # The crash-recovery test still starts and kills independent service
+    # processes. Only the listener is replaced. Requests use the real WSGI app.
+    import json
+    import sys
+    from ecs.__main__ import main
+    from tests.test_ecs_native_and_service import _call_wsgi
+
+    class PipeServer:
+        server_port = 8000
+
+        def __init__(self, app, **_):
+            self.app = app
+
+        def serve_forever(self):
+            for line in sys.stdin:
+                method, path, body, key = json.loads(line)
+                status, result, _ = _call_wsgi(self.app, method, path, body, api_key=key)
+                print(json.dumps([status, result]), flush=True)
+
+        def server_close(self):
+            pass
+
+    with patch("ecs.service.create_http_server", PipeServer):
+        raise SystemExit(main())
