@@ -238,3 +238,70 @@ func TestDelayedHeartbeatCannotUndoNewerHealthReport(t *testing.T) {
 	}
 	check(t, n.Complete(r.Ticket, false))
 }
+
+func TestCallReplacesPreviouslyReadState(t *testing.T) {
+	a := newNode(t, cluster.Config{ID: "a"})
+	b := newNode(t, cluster.Config{ID: "b"})
+	c := newNode(t, cluster.Config{ID: "c"})
+	left, _ := client(t, a)
+	right, _ := client(t, b)
+	floor, err := a.RuleOut("fix", "short write", "missing bytes")
+	check(t, err)
+	observe(t, a, "private-to-a", "not replicated yet")
+	observe(t, b, "fix", "retry")
+	ctx := context.Background()
+	var v cluster.Envelope
+	check(t, left.Call(ctx, "state", nil, &v))
+	if !v.Ready {
+		t.Fatal("expected the initial worker to be ready")
+	}
+	check(t, b.MarkDown("b"))
+	check(t, right.Call(ctx, "state", nil, &v))
+	if v.Ready || !reflect.DeepEqual(v.State, snapshot(t, b)) {
+		t.Fatalf("reused storage fabricated a fence: %+v", v)
+	}
+	merge(t, c, v.State)
+	if _, err := c.Snapshot(floor); !errors.Is(err, cluster.ErrBehind) {
+		t.Fatalf("promised a tombstone that has not arrived: %v", err)
+	}
+	merge(t, c, snapshot(t, a))
+	if !snapshot(t, c).Records["fix"].RuledOut() {
+		t.Fatal("missing tombstone after heal")
+	}
+	invalid, _ := client(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"node":"mutated","ready":"bad"}}`)
+	}))
+	if err := invalid.Call(ctx, "state", nil, &v); err == nil || v.Node != "b" || !reflect.DeepEqual(v.State, snapshot(t, b)) {
+		t.Fatal("invalid result partially changed caller state")
+	}
+}
+
+func TestWorkerResetBetweenTwoSuccessfulPolls(t *testing.T) {
+	n := newNode(t, cluster.Config{ID: "a", Peers: []string{"b"}})
+	check(t, n.MarkDown("a"))
+	peer := newNode(t, cluster.Config{ID: "b"})
+	c, _ := client(t, peer)
+	ctx := context.Background()
+	check(t, n.Sync(ctx, "b", c))
+	prefix := []string{fmt.Sprintf("%064x", 1)}
+	first, err := n.Route(prefix, nil)
+	check(t, err)
+	check(t, n.Complete(first.Ticket, true))
+	pending, err := n.Route(prefix, nil)
+	check(t, err)
+	if pending.Reused != 1 {
+		t.Fatal("worker never warmed up")
+	}
+	for _, method := range []string{"worker_down", "worker_up"} {
+		check(t, c.Call(ctx, method, map[string]string{"worker": "b"}, nil))
+	}
+	check(t, n.Sync(ctx, "b", c))
+	if n.Complete(pending.Ticket, true) == nil {
+		t.Fatal("retained a ticket from before the outage")
+	}
+	next, err := n.Route(prefix, nil)
+	check(t, err)
+	if next.Reused != 0 || next.Worker != "b" {
+		t.Fatalf("expected a cold worker after reset: %+v", next)
+	}
+}

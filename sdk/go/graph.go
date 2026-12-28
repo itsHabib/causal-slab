@@ -333,6 +333,7 @@ func (g *EpistemicGraph) PinInvariant(id, predicate string) error {
 
 // RuleOut retains a falsifying trace. Its ID cannot later become a claim.
 // Repeated falsifications advance the revision and retain omitted evidence.
+// An explicitly empty, non-nil slice discards the prior evidence.
 func (g *EpistemicGraph) RuleOut(id, description, trace string, evidence ...Revision) error {
 	if g.owner != nil {
 		return g.owner.Update(func(tx *Slab) error { return tx.RuleOut(id, description, trace, evidence...) })
@@ -352,7 +353,7 @@ func (g *EpistemicGraph) RuleOut(id, description, trace string, evidence ...Revi
 	if description == "" {
 		description = old.Description
 	}
-	if len(evidence) == 0 {
+	if evidence == nil {
 		evidence = old.EvidenceRefs
 	}
 	for _, ref := range evidence {

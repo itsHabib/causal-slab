@@ -112,10 +112,12 @@ type State struct {
 	Cluster string            `json:"cluster"`
 	Clock   Vector            `json:"clock"`
 	Records map[string]Record `json:"records"`
+	// A fresh recipient has no local baseline to flag an omitted key.
+	RecordCount int `json:"record_count"`
 }
 
 func (s State) clone() State {
-	return State{Cluster: s.Cluster, Clock: maps.Clone(s.Clock), Records: maps.Clone(s.Records)}
+	return State{Cluster: s.Cluster, Clock: maps.Clone(s.Clock), Records: maps.Clone(s.Records), RecordCount: s.RecordCount}
 }
 
 type dot struct {
@@ -125,7 +127,7 @@ type dot struct {
 
 func (s State) validate(cluster string) error {
 	if s.Cluster != cluster || s.Clock == nil || s.Records == nil || !s.Clock.valid() ||
-		(len(s.Clock) == 0) != (len(s.Records) == 0) {
+		s.RecordCount != len(s.Records) || (len(s.Clock) == 0) != (len(s.Records) == 0) {
 		return errors.New("cluster: invalid group, clock or records")
 	}
 	for _, seq := range s.Clock {
@@ -142,6 +144,15 @@ func (s State) validate(cluster string) error {
 			return fmt.Errorf("cluster: invalid record %q", id)
 		}
 		seen[d] = true
+	}
+	// A winning concurrent writer can hide the last write of a peer.
+	// With one writer the most recent revision must still be present.
+	if len(s.Clock) == 1 {
+		for writer, seq := range s.Clock {
+			if !seen[dot{writer, seq}] {
+				return errors.New("cluster: missing latest writer revision")
+			}
+		}
 	}
 	return nil
 }
@@ -182,5 +193,6 @@ func (s State) join(peer State, self string) (State, error) {
 			next.Records[id] = incoming
 		}
 	}
+	next.RecordCount = len(next.Records)
 	return next, next.validate(s.Cluster)
 }

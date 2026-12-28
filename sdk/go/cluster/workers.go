@@ -70,6 +70,8 @@ type workerPool struct {
 	closed  bool
 }
 
+func newBoot() string { return strconv.FormatUint(rand.Uint64(), 36) + "-" }
+
 func newWorkerPool(c Config) (*workerPool, error) {
 	if c.SlotsPerWorker == 0 {
 		c.SlotsPerWorker = 4
@@ -101,7 +103,7 @@ func newWorkerPool(c Config) (*workerPool, error) {
 	return &workerPool{
 		local: c.ID, members: members, ring: ring, leases: make(map[string]lease),
 		slots: c.SlotsPerWorker, pages: c.CachePages, ttl: c.LeaseTTL,
-		boot: strconv.FormatUint(rand.Uint64(), 36) + "-",
+		boot: newBoot(),
 	}, nil
 }
 
@@ -160,8 +162,11 @@ func (p *workerPool) report(id string, online bool, v Vector, probe uint64, boot
 		return nil
 	}
 	w.probe++
-	// A peer may restart between polls with the same durable revision
-	// vector. Its process-local prefix cache and old tickets are then gone.
+	// Change the local cache generation even if the inference worker is
+	// restarted without restarting this router and between two peer polls.
+	if id == p.local && w.online && !online {
+		p.boot = newBoot()
+	}
 	restarted := boot != "" && w.boot != boot
 	if !online || restarted || id != p.local && !v.Covers(w.clock) {
 		for k, l := range p.leases {

@@ -38,8 +38,8 @@ type Node struct {
 // Envelope binds an exchange or checkpoint to the node that made it.
 type Envelope struct {
 	Node  string `json:"node"`
-	Boot  string `json:"boot,omitempty"`  // process identity on the wire, never restored
-	Ready bool   `json:"ready,omitempty"` // local inference worker is accepting requests
+	Boot  string `json:"boot,omitempty"` // cache generation, never restored
+	Ready bool   `json:"ready"`          // local inference worker is accepting requests
 	State State  `json:"state"`
 }
 
@@ -167,6 +167,7 @@ func (n *Node) write(id string, r Record) (Vector, error) {
 	}
 	r.Writer, r.Revision, r.Tick = n.id, next.Clock[n.id], next.Clock.sum()
 	next.Records[id] = r
+	next.RecordCount = len(next.Records)
 	if err := n.commit(next); err != nil {
 		return nil, err
 	}
@@ -228,12 +229,18 @@ func (n *Node) persist(next State) error {
 	}
 	return n.journal.Update(func(tx *ecs.Slab) error {
 		for id, r := range next.Records {
-			if r.sameValue(n.state.Records[id]) {
+			old := n.state.Records[id]
+			if r.sameValue(old) && (!r.RuledOut() || r.Writer == old.Writer) {
 				continue
 			}
 			if r.RuledOut() {
-				var evidence []ecs.Revision
-				if r.Writer == n.id && n.state.Records[id].Content != "" {
+				// An explicit empty slice clears the defeated writer's pins.
+				// Omit evidence only for a new trace of our own prior failure.
+				evidence := []ecs.Revision{}
+				if r.Writer == n.id && old.RuledOut() && old.Writer == n.id {
+					evidence = nil
+				}
+				if r.Writer == n.id && old.Content != "" {
 					// A remote writer might have seen a different concurrent
 					// value. Only pin the local predecessor for a local write.
 					if prior, ok := tx.CurrentRevision(id); ok {

@@ -381,3 +381,59 @@ func TestJournalConflictDoesNotPublishSpeculativeWrites(t *testing.T) {
 		t.Fatal("out-of-band change to a replicated value went unnoticed")
 	}
 }
+
+func TestFirstSnapshotCannotAdvertiseMissingWrites(t *testing.T) {
+	a := newNode(t, cluster.Config{ID: "a"})
+	b := newNode(t, cluster.Config{ID: "b"})
+	observe(t, a, "first", "one")
+	floor, err := a.RuleOut("second", "attempt", "failed")
+	check(t, err)
+	for _, key := range []string{"first", "second"} {
+		partial := snapshot(t, a)
+		delete(partial.Records, key)
+		if _, err := b.Merge(partial); err == nil {
+			t.Fatalf("accepted omission of %q", key)
+		}
+		if key == "second" {
+			partial.RecordCount = len(partial.Records)
+			if _, err := b.Merge(partial); err == nil {
+				t.Fatal("accepted clock beyond final write")
+			}
+		}
+		if _, err := b.Snapshot(floor); !errors.Is(err, cluster.ErrBehind) {
+			t.Fatalf("advanced past missing write: %v", err)
+		}
+	}
+	merge(t, b, snapshot(t, a))
+	if !reflect.DeepEqual(snapshot(t, b), snapshot(t, a)) {
+		t.Fatal("valid recovery failed")
+	}
+}
+
+func TestRemoteTombstoneDoesNotRetainLosingEvidence(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "first.db")
+	local := newNode(t, cluster.Config{ID: "a", Journal: path})
+	remote := newNode(t, cluster.Config{ID: "b"})
+	for _, tc := range []struct {
+		node  *cluster.Node
+		label string
+	}{{local, "local"}, {remote, "remote"}} {
+		observe(t, tc.node, "fix", tc.label)
+		_, err := tc.node.RuleOut("fix", tc.label, tc.label+" evidence")
+		check(t, err)
+	}
+	merge(t, local, snapshot(t, remote))
+	check(t, local.Close())
+	s, err := ecs.Open(path)
+	check(t, err)
+	_, _, _, ledger := s.SnapshotWithRuledOut()
+	check(t, s.Close())
+	if len(ledger) != 1 || ledger[0].FalsifyingTrace != "remote evidence" || ledger[0].EvidenceRefs == nil || len(ledger[0].EvidenceRefs) != 0 {
+		t.Fatalf("foreign trace retained unrelated local evidence: %+v", ledger)
+	}
+	reopened := newNode(t, cluster.Config{ID: "a", Journal: path})
+	if snapshot(t, reopened).Records["fix"] != snapshot(t, remote).Records["fix"] {
+		t.Fatal("foreign winner lost on restart")
+	}
+}

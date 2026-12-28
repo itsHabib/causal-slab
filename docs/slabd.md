@@ -48,7 +48,7 @@ func reserve(node *cluster.Node, frozenTokenIDs []uint32, floor cluster.Vector) 
 
 Pass only the frozen token IDs. `HashBlocks` chains complete 64-token pages and omits the partial tail. If a slab already packs the right model tokens with 64-token pages, pass `bundle.PrefixHashes` directly. The router compares contiguous prefixes, breaks ties with the existing consistent hash ring, and reserves a slot atomically. A worker must cover both the local committed vector and the caller's `floor`.
 
-Call `node.Complete(reservation.Ticket, success)` once. A failure releases capacity. A success also updates that worker's bounded page cache estimate. For transport loss, call `node.MarkDown(reservation.Worker)` and route again. This drops all tickets and estimates for that worker. Successful peer exchange restores eligibility when its clock catches up. A new peer process starts cold even if it restarts between polls with the same durable clock.
+Call `node.Complete(reservation.Ticket, success)` once. A failure releases capacity. A success also updates that worker's bounded page cache estimate. For transport loss, call `node.MarkDown(reservation.Worker)` and route again. This drops all tickets and estimates for that worker. Successful peer exchange restores eligibility when its clock catches up. A peer starts cold after a process restart or a reported local outage, even if its clock did not change between polls.
 
 A node defaults to four slots and 4,096 estimated pages per worker. Use `--slots`, `--cache-pages` and `--lease-ttl` to adjust capacity and the 30-second reservation timeout. Leases expire locally. No router can infer an unreported eviction on a GPU.
 
@@ -60,8 +60,8 @@ A node defaults to four slots and 4,096 estimated pages per worker. Use `--slots
 |---|---|---|
 | `observe` | `id`, `content` | Updated `clock`. An identical observation is a no-op. |
 | `rule_out` | `id`, optional `description`, nonempty `falsifying_trace` | Updated `clock`. Further observations of that ID fail with `-32002`. |
-| `state` | Optional `min_clock` | Node ID, process instance, worker readiness and cumulative `state`, or `-32001` if behind. |
-| `gossip` | A complete `state` object | Node ID, process instance, worker readiness and merged `state`. |
+| `state` | Optional `min_clock` | Node ID, cache generation, worker readiness and cumulative `state`, or `-32001` if behind. |
+| `gossip` | A complete `state` object | Node ID, cache generation, worker readiness and merged `state`. |
 | `route` | `prefix_hashes` in order, optional `min_clock` | `worker`, `ticket`, `blocks`, `reused`, or `-32003` if no fresh worker has capacity. |
 | `complete` | `ticket`, boolean `success` | `true` for a live reservation. |
 | `worker_down` | `worker` ID | `true` after fencing the worker. A local outage is advertised to peers on their next poll. |
@@ -73,12 +73,14 @@ The handler accepts an empty hash list for a cold request. Hashes use lowercase 
 
 - Each writer increments its own vector component. Merge takes the maximum per component, including losing concurrent writes. The sum of the vector at write time strictly increases along causal paths. For two live observations of one ID, the higher sum wins, then the lexicographically greater writer ID. This deterministic choice discards the competing value. A tombstone always wins over a live observation. Competing traces follow the same ordering.
 - An isolated node cannot know about unseen writes. Use the latest client vector on reads and routes. A node can continue accepting its own writes during a partition. `--peers` takes comma-separated `id=URL` entries or plain `host:port` when the address also serves as the writer ID. Each peer has an independent exchange loop. Defaults are `--interval 1s` and `--timeout 500ms`.
-- This protocol sends complete snapshots. Keep the **combined** encoded state within 4 MiB including envelope overhead, with at most 256 writer IDs per `--cluster`. Oversized writes or merges fail visibly. RPC frames are limited to 8 MiB. IDs beginning with `cluster:` and the literal fact value `[RULED_OUT]` are reserved.
+- This protocol sends complete snapshots. Forward the entire returned state including `record_count`. The count catches dropped records even on a fresh receiver. It does not authenticate a peer. Keep the **combined** encoded state within 4 MiB including envelope overhead, with at most 256 writer IDs per `--cluster`. Oversized writes or merges fail visibly. RPC frames are limited to 8 MiB. IDs beginning with `cluster:` and the literal fact value `[RULED_OUT]` are reserved.
 - Acknowledged writes commit the vector, facts and failed-fix ledger together. `--journal` uses a dedicated local root session. Omit it for in-memory trials. If a writer loses its history, retire that ID and configure a new one on its peers. A peer cannot advance a writer's own sequence for it.
 - Facts use their original IDs in the journal. A failed fix leaves a retirement marker and a separate `cluster:ruled:<id>` hypothesis, so a prior fact can never block a tombstone. A replicated edit invalidates ordinary local claims pinned to that fact. Claims, cache estimates, reservations and process identity stay local. Never run a competing journal writer.
 - `Flush` saves the most recent successful prefix sample per worker between checkpoints. The daemon flushes periodically and on shutdown. The flight recorder shows estimated reusable pages at admission and the number of blocks past the first mismatch with the preceding completed prefix. The journal contains block hashes. The HTML export omits them.
 
 ## Reproduce the offline checks
+
+For an interactive example, [record a warm worker falling behind an edit](studio.md#read-the-cache-lanes) with two nodes and no sockets.
 
 ```sh
 CGO_ENABLED=0 go test -count=1 -v ./cluster ./cmd/slabd

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"time"
 )
 
@@ -38,8 +39,14 @@ func NewClient(root string, transport http.RoundTripper) (*Client, error) {
 	}}, nil
 }
 
-// Call sends a single request and decodes the matching response into out.
+// Call replaces the pointed-to result only after decoding a complete reply.
+// In particular, a reused destination must not retain an earlier replica's
+// map entries or join two unrelated causal clocks.
 func (c *Client) Call(ctx context.Context, method string, params, out any) error {
+	dst := reflect.ValueOf(out)
+	if out != nil && (dst.Kind() != reflect.Pointer || dst.IsNil()) {
+		return errors.New("cluster: expected a non-nil result pointer")
+	}
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
@@ -86,7 +93,11 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 		return reply.Error
 	}
 	if out != nil {
-		return decodeJSON(reply.Result, out)
+		fresh := reflect.New(dst.Elem().Type())
+		if err := decodeJSON(reply.Result, fresh.Interface()); err != nil {
+			return err
+		}
+		dst.Elem().Set(fresh.Elem())
 	}
 	return nil
 }
