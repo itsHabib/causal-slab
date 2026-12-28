@@ -43,6 +43,7 @@ def main():
         run(py, "-B", "-m", "unittest", "discover", "-s", "bindings/mcp", "-v")
     if args.native:
         run(py, "-B", "-m", "unittest", "discover", "-s", "bindings/python", "-v")
+    run("node", "--check", "sdk/go/studio/recorder.js")
     for folder in ("bench", "lab", "bindings"):
         for path in sorted((ROOT / folder).rglob("*")):
             if not path.name.startswith("._") and path.suffix in {".js", ".mjs", ".cjs"}:
@@ -53,7 +54,7 @@ def main():
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
     binary = target / "debug" / ("context-mmu.exe" if os.name == "nt" else "context-mmu")
     os.environ["CONTEXT_MMU_BIN"] = str(binary)
-    run("node", "--test", "bindings/node/test_ecs.mjs", "bindings/node/session.test.mjs", "lab/lab.test.mjs")
+    run("node", "--test", "bindings/node/test_ecs.mjs", "bindings/node/session.test.mjs", "lab/lab.test.mjs", "lab/recorder.test.mjs")
     run("node", "lab/generate.mjs", "--check")
     run(py, "scripts/build_notebook.py", "--check")
     if args.granite_tokenizer:

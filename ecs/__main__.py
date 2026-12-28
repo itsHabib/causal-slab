@@ -1,4 +1,4 @@
-"""``python3 -m ecs {demo,bench-local,bench-native,inspect,handover-demo,swarm-replay,service,doctor,mcp,select}``."""
+"""Command-line interface for Causal Slab."""
 
 from __future__ import annotations
 
@@ -811,11 +811,61 @@ def select(args: argparse.Namespace) -> int:
     return 0
 
 
+def studio(args: argparse.Namespace) -> int:
+    from .studio import export_studio
+    try:
+        print(export_studio(args.db, args.out, session=args.session))
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        print(f"studio failed: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def autograph(args: argparse.Namespace) -> int:
+    from .autograph import scan
+    try:
+        if bool(args.claim) != bool(args.claim_id) or args.inventory and (args.claim or args.rebuild):
+            raise ValueError("pair --claim-id and --claim when syncing, or use --inventory alone")
+        root = args.root or args.directory or Path(".")
+        if args.root and args.directory:
+            raise ValueError("pass the source directory once")
+        if args.inventory:
+            result = scan(root)
+        else:
+            with ECS.open(args.db, session_id=args.session) as mem:
+                with mem.transaction():
+                    result = mem.autograph_sync(root, rebuild=args.rebuild)
+                    if args.claim:
+                        mem.derive_claim(args.claim_id, args.claim)
+                        result["stale_cone"] = list(mem.stale_cone())
+                result["revision"] = mem.store_revision
+        print(json.dumps(result, sort_keys=True, allow_nan=False))
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        print(f"autograph failed: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python3 -m ecs", description="Causal Slab")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     from context_mmu.__main__ import budget_value
+
+    ag = sub.add_parser("autograph", help="Track changes to declarations, callers and tests")
+    ag.add_argument("directory", nargs="?", type=Path, help="Directory to scan (default: current)")
+    ag.add_argument("--root", type=Path, help="Alternative to the positional source directory")
+    ag.add_argument("--inventory", action="store_true", help="Print declarations and calls without a journal")
+    ag.add_argument("--claim-id", help="ID of an agent conclusion")
+    ag.add_argument("--claim", help="Conclusion naming a harvested test or declaration")
+    ag.add_argument("--rebuild", action="store_true", help="Refresh static links, leaving agent claims stale")
+    ag.set_defaults(fn=autograph)
+    st = sub.add_parser("studio", help="Export a private offline flight recorder")
+    st.add_argument("--out", type=Path, default=Path("flight-recorder.html"), help="HTML output file")
+    st.set_defaults(fn=studio)
+    for cmd in (ag, st):
+        cmd.add_argument("--db", type=Path, default=Path(".causal-slab.db"), help="Local slab journal")
+        cmd.add_argument("--session", default="root", help="Session name (default: root)")
 
     sel = sub.add_parser("select", help="Fit matching code and its prerequisites into a token budget")
     sel.add_argument("root", type=Path, help="Local source directory")

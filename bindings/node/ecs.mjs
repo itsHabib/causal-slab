@@ -236,6 +236,7 @@ export class EpistemicGraph {
 
   // Same semantics as context_mmu.epistemic.EpistemicGraph._propagate_invalidation.
   _propagate(rootId, oldRev, newRev) {
+    const started = this._invalidationNS && process.hrtime.bigint();
     const order = [];
     const seen = new Set();
     const edges = [];
@@ -273,6 +274,7 @@ export class EpistemicGraph {
         }
       }
     }
+    if (this._invalidationNS) this._invalidationNS.set(rootId, Number(process.hrtime.bigint() - started));
     return receipt(rootId, oldRev, newRev, order, edges);
   }
 
@@ -784,6 +786,7 @@ export class ECS {
     if (query) parts.push(`[QUERY]\n${query}`);
     const turn = this.slab.commitTurn(parts.join('\n'));
     const kv = this.planner.plan(this.slab._previousIds, this.planner.lastHashes, { frozenTokens: turn.frozenPrefixTokens });
+    if (this._journalPath) this.slab._frozenBlocks = Math.floor(turn.frozenPrefixTokens / this.planner.pageSize);
     return Object.freeze({
       sessionId: this.sessionId,
       turnIndex: turn.turnIndex,

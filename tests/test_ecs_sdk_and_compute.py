@@ -438,16 +438,21 @@ class CliAndHygieneTests(unittest.TestCase):
             with zipfile.ZipFile(Path(tmp) / pure_whl) as zf:
                 names = set(zf.namelist())
                 self.assertTrue({"ecs/__init__.py", "ecs/__main__.py", "ecs/cluster.py", "ecs/_native_ecs.c",
-                                 "context_mmu/__init__.py", "causal_slab/__init__.py"} <= names)
+                                 "context_mmu/__init__.py", "causal_slab/__init__.py",
+                                 "ecs/_studio/recorder.html", "ecs/_studio/recorder.css", "ecs/_studio/recorder.js",
+                                 "ecs/_autograph_source.py", "ecs/_go/go.mod",
+                                 "ecs/_go/autograph/internal/goparse/parse.go",
+                                 "ecs/_go/autograph/internal/goparse/bridge/main.go"} <= names)
+                self.assertIn(b"def parse_python", zf.read("ecs/_autograph_source.py"))
                 self.assertFalse(any(n.endswith((".dylib", ".so")) for n in names))
-                info = "causal_slab-0.3.0.dist-info/"
-                self.assertIn(b"Version: 0.3.0\n", zf.read(info + "METADATA"))
+                info = "causal_slab-1.0.0.dist-info/"
+                self.assertIn(b"Version: 1.0.0\n", zf.read(info + "METADATA"))
                 self.assertIn(b"ecs = ecs.__main__:main", zf.read(info + "entry_points.txt"))
             # Import from the wheel itself, isolated from the checkout and site packages.
             smoke = subprocess.run(
                 [sys.executable, "-I", "-S", "-B", "-c",
                  "import sys; sys.path.insert(0, sys.argv[1]); import causal_slab, ecs; "
-                 "assert ecs.__version__ == causal_slab.__version__ == '0.3.0'; "
+                 "assert ecs.__version__ == causal_slab.__version__ == '1.0.0'; "
                  "from ecs.__main__ import main; sys.exit(main(['mcp','--self-test']))",
                  str(Path(tmp) / pure_whl)],
                 cwd=tmp, capture_output=True, check=True, timeout=15,

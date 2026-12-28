@@ -31,6 +31,12 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.10 fallback
     import tomli as tomllib  # type: ignore[no-redef]
 
 ROOT = Path(__file__).resolve().parent
+STUDIO = tuple(ROOT / "sdk" / "go" / "studio" / ("recorder." + ext) for ext in ("css", "html", "js"))
+GO_SDK = ROOT / "sdk" / "go"
+GO_PARSER = tuple(GO_SDK / rel for rel in (
+    "go.mod", "autograph/internal/goparse/parse.go", "autograph/internal/goparse/bridge/main.go",
+))
+PY_PARSER = GO_SDK / "autograph" / "python_ast.py"
 
 
 def _load_pyproject() -> dict:
@@ -234,7 +240,13 @@ def _write_wheel(
                         if "__pycache__" in src.parts or src.suffix in {".pyc", ".pyo", ".dylib", ".so", ".dll"}:
                             continue
                         rel = src.relative_to(ROOT).as_posix()
+                        if rel == "ecs/_autograph_source.py":
+                            src = PY_PARSER
                         add_bytes(rel, src.read_bytes())
+                for src in GO_PARSER:
+                    add_bytes("ecs/_go/" + src.relative_to(GO_SDK).as_posix(), src.read_bytes())
+                for asset in STUDIO:
+                    add_bytes("ecs/_studio/" + asset.name, asset.read_bytes())
                 if compiled_lib is not None:
                     add_bytes(f"ecs/{compiled_lib.name}", compiled_lib.read_bytes())
 
@@ -312,7 +324,7 @@ def build_sdist(
     sdist_name = f"{base_prefix}.tar.gz"
     sdist_path = Path(sdist_directory) / sdist_name
 
-    include_files: list[Path] = []
+    include_files: list[Path] = [*STUDIO, *GO_PARSER, PY_PARSER]
     for top in ("pyproject.toml", "_pep517_backend.py", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.txt"):
         p = ROOT / top
         if p.is_file():

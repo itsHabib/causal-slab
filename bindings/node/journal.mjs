@@ -99,6 +99,7 @@ function snapshot(mem, previous, revision) {
       sdk: 'node', l0: s._l0, l1: s._l1Records, tail: s._tail, live: [...s._live], retired: [...s._retired],
       staged: s._staged, dead: s._deadTokens, tax: s._cumulativeDeadTax, turn: s._turnIndex,
       compactions: s._compactions, previous_ids: [...s._previousIds], last_hashes: planner.lastHashes,
+      frozen_blocks: s._frozenBlocks, invalidation_ns: Object.fromEntries(g._invalidationNS),
     },
   };
 }
@@ -260,6 +261,12 @@ function copy(src) {
   for (const k of ['_facts', '_claims', '_hypotheses', '_invariants']) tx.graph[k] = new Map(src.graph[k]);
   tx.graph._dependents = new Map([...src.graph._dependents].map(([id, set]) => [id, new Set(set)]));
   tx.slab = clone(src.slab);
+  // Measurements belong to one durable revision. Nested work inherits a
+  // copy so an aborted inner transaction cannot leak observations.
+  if (tx._journalPath) {
+    tx.graph._invalidationNS = new Map(src._store ? [] : src.graph._invalidationNS);
+    if (src._store) delete tx.slab._frozenBlocks;
+  }
   for (const k of ['_live', '_retired']) tx.slab[k] = new Map(src.slab[k]);
   for (const k of ['_l1Records', '_tail', '_staged']) tx.slab[k] = src.slab[k].slice();
   tx.planner = clone(src.planner);

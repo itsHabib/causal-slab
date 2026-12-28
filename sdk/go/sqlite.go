@@ -10,6 +10,10 @@ package ecs
 static int bind_copy(sqlite3_stmt *stmt, int col, const char *text) {
     return sqlite3_bind_text(stmt, col, text, -1, SQLITE_TRANSIENT);
 }
+
+static int no_checkpoint_on_close(sqlite3 *db) {
+    return sqlite3_db_config(db, SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 1, NULL);
+}
 */
 import "C"
 
@@ -225,4 +229,65 @@ func (j *sqliteJournal) insert(revision int64, data, checksum string) error {
 		return errors.New("ecs: journal insert did not append exactly one revision")
 	}
 	return nil
+}
+
+// Use a single, query-only connection. Some SQLite builds need write access
+// to establish WAL sidecars, even to read a closed journal. Never create a
+// database or checkpoint it on close. Don't probe a live database via an
+// extra descriptor: closing it could release SQLite's advisory locks.
+func studioRows(path, session string, visit func(int64, string) error) error {
+	name := C.CString(path)
+	defer C.free(unsafe.Pointer(name))
+	j := &sqliteJournal{session: session}
+	if C.sqlite3_open_v2(name, &j.db, C.SQLITE_OPEN_READWRITE|C.SQLITE_OPEN_FULLMUTEX, nil) != C.SQLITE_OK {
+		return errors.Join(j.failure("open history"), j.close())
+	}
+	if C.no_checkpoint_on_close(j.db) != C.SQLITE_OK {
+		return errors.Join(j.failure("disable checkpoint"), j.close())
+	}
+	if err := j.exec("PRAGMA query_only=ON"); err != nil {
+		return errors.Join(err, j.close())
+	}
+	err := j.readHistory(visit)
+	native := C.sqlite3_errcode(j.db) == C.SQLITE_NOTADB
+	if closeErr := j.close(); closeErr != nil {
+		return errors.Join(err, closeErr)
+	}
+	if native {
+		return studioNative(path, session, visit)
+	}
+	return err
+}
+
+func (j *sqliteJournal) readHistory(visit func(int64, string) error) error {
+	if C.sqlite3_busy_timeout(j.db, 5000) != C.SQLITE_OK {
+		return j.failure("busy timeout")
+	}
+	stmt, err := j.prepare("SELECT revision,snapshot,sha256 FROM slab_journal WHERE session=?1 ORDER BY revision")
+	if err != nil {
+		return err
+	}
+	defer C.sqlite3_finalize(stmt)
+	session := C.CString(j.session)
+	defer C.free(unsafe.Pointer(session))
+	if C.bind_copy(stmt, 1, session) != C.SQLITE_OK {
+		return j.failure("bind session")
+	}
+	for {
+		switch C.sqlite3_step(stmt) {
+		case C.SQLITE_DONE:
+			return nil
+		case C.SQLITE_ROW:
+			rev, data := int64(C.sqlite3_column_int64(stmt, 0)), column(stmt, 1)
+			if C.sqlite3_column_type(stmt, 0) != C.SQLITE_INTEGER || C.sqlite3_column_type(stmt, 1) != C.SQLITE_TEXT ||
+				C.sqlite3_column_type(stmt, 2) != C.SQLITE_TEXT || digest(data) != column(stmt, 2) {
+				return fmt.Errorf("%w: invalid history at revision %d", ErrStoreCorrupt, rev)
+			}
+			if err := visit(rev, data); err != nil {
+				return err
+			}
+		default:
+			return j.failure("read history")
+		}
+	}
 }

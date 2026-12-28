@@ -199,6 +199,7 @@ def _snapshot(mem: ECS, revision: int) -> dict:
             "tax": s._cumulative_delta_tax_pct, "turn": s._turn_index, "compactions": s._compaction_count,
             "markers": s._physics.previous_markers, "timestamp": s._physics.timestamp,
             "previous": planner._previous, "prefix": mem._prefix,
+            "invalidation_ns": mem._invalidation_ns,
         },
     }
 

@@ -190,6 +190,9 @@ func (s *Slab) Update(fn func(*Slab) error) error {
 	graph := NewEpistemicGraph()
 	tx := &Slab{EpistemicGraph: graph, storePath: s.storePath}
 	tx.copyFrom(s)
+	if st != nil || s.invalidationNS != nil {
+		tx.invalidationNS = make(map[string]int64)
+	}
 	if err := fn(tx); err != nil {
 		return err
 	}
@@ -218,6 +221,13 @@ func (s *Slab) Update(fn func(*Slab) error) error {
 	}
 	if tx.dirty {
 		s.copyFrom(tx)
+		if s.invalidationNS != nil {
+			// Preserve samples from nested successful updates only.
+			maps.Copy(s.invalidationNS, tx.invalidationNS)
+			if tx.packedPrefix != nil {
+				s.packedPrefix = tx.packedPrefix
+			}
+		}
 		s.dirty = true
 	}
 	return nil

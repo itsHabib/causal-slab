@@ -112,6 +112,23 @@ func TestWALRoundTrip(t *testing.T) {
 		t.Fatal("claimed cross-renderer reuse")
 	}
 	run("python", "finish")
+	// Replay all seven revisions while the SQLite writer is still open.
+	out := filepath.Join(filepath.Dir(path), "history.html")
+	must(ecs.ExportStudio(path, out))
+	cmd := exec.Command("python3", "-B", "-c", `
+from ecs.studio import recording
+from pathlib import Path
+import json, sys
+snap = recording(sys.argv[1])
+doc = Path(sys.argv[2]).read_text(encoding="utf-8")
+raw = doc.split('<script id="recording" type="application/json">')[1].split('</script>')[0]
+assert len(snap["frames"]) == 7 and snap == json.loads(raw)
+assert all(f["workers"][0]["frozen"] is not None for f in snap["frames"])
+`, path, out)
+	cmd.Dir = "../.."
+	if raw, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("cross-SDK recording: %v\n%s", err, raw)
+	}
 }
 
 func TestNamedWALCodecs(t *testing.T) {

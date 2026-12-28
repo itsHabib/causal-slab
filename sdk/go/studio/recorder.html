@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'; img-src data:; script-src 'sha256-__JS_HASH__'; style-src 'sha256-__CSS_HASH__'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>Flight Recorder · Causal Slab</title>
+<style>__CSS__</style>
+</head>
+<body>
+<header>
+  <div class="mast">
+    <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M3 10l15-7 15 7-15 7zm0 8 15 7 15-7M3 26l15 7 15-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>Causal Slab</div>
+    <span class="hair"></span><span class="session" id="session"></span>
+    <span class="offline"><i></i>Offline</span>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <div><h1>Flight Recorder</h1><p>Pick a revision and follow a change to the claims that need another check.</p></div>
+    <div class="summary" aria-live="polite" id="summary"></div>
+  </div>
+  <section class="timeline surface" aria-label="Revision timeline">
+    <div class="revision"><span class="eyebrow">Revision</span><strong id="position"></strong></div>
+    <button class="arrow" id="prev" aria-label="Previous revision" title="Previous revision">←</button>
+    <div class="track"><input type="range" aria-label="Journal revision" min="1" value="1" id="timeline"><div class="ticks" id="ticks"></div></div>
+    <button class="arrow" id="next" aria-label="Next revision" title="Next revision">→</button>
+    <button class="jump" id="jump">Last invalidation</button>
+  </section>
+  <div class="workspace">
+    <section class="surface changes">
+      <div class="bar"><h2>Changes</h2><span id="source"></span></div>
+      <div class="filters"><input type="search" id="filter" aria-label="Find a file, symbol or fact" placeholder="Find a file, symbol or fact"></div>
+      <div id="changes" class="scroll"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+    <section class="surface graph">
+      <div class="bar"><h2>Stale cone</h2><button id="play" class="primary">Replay</button></div>
+      <div class="progress"><span id="progress" aria-live="polite"></span><span id="latency"></span></div>
+      <div id="cone" class="canvas scroll"></div>
+      <div class="stepper">
+        <button id="back" class="arrow" aria-label="Previous hop">−</button>
+        <input id="hop" type="range" min="0" value="0" aria-label="Visible dependency hops">
+        <button id="forward" class="arrow" aria-label="Next hop">+</button>
+      </div>
+    </section>
+    <aside class="surface inspect">
+      <div class="bar"><h2>Inspector</h2><span id="kind"></span></div>
+      <div id="detail" class="scroll"></div>
+      <details id="failures"><summary>RuledOut <span id="ruledCount"></span></summary><div id="ruled" class="scroll"></div></details>
+    </aside>
+  </div>
+  <section class="surface cache">
+    <div class="bar"><h2>KV cache</h2><div class="key"><span>Frozen</span><span>Other</span><span>Invalidated</span></div></div>
+    <div id="workers"></div>
+    <p class="footnote">Complete prefix blocks from the last recorded plan per worker. Reuse is estimated from block matches, independent of device telemetry.</p>
+  </section>
+  <footer>Local replay · Treat claim text, paths and failure traces as private.</footer>
+</main>
+<noscript>Enable JavaScript to inspect this offline recording.</noscript>
+<script id="recording" type="application/json">__RECORDING__</script>
+<script>__JS__</script>
+</body>
+</html>

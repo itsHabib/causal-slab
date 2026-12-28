@@ -439,6 +439,40 @@ test('same UTF-8 files, symbols, tombstones and test receipts as Go and Python',
   assert.deepEqual(m.syncFiles({ '._x': 'ignore', 'local.db-wal': 'ignore' }).changed, []);
 });
 
+test('recorder samples are local to successful durable edits and prompt turns', { skip: !hasSQLite }, t => {
+  const path = tempDB(t);
+  const m = ECS.open(path);
+  m.transaction(tx => {
+    tx.observeFact('bytes', '20');
+    tx.observeFact('stable', 'initial');
+    tx.deriveClaim('complete', 'All saved', { dependsOn: ['bytes'] });
+  });
+  const bundle = m.transaction(tx => {
+    tx.transaction(child => child.observeFact('bytes', '5'));
+    assert.throws(() => tx.transaction(child => {
+      child.observeFact('stable', 'discard');
+      throw new Error('abort');
+    }), /abort/);
+    return tx.stepPrompt({ query: 'inspect' });
+  });
+  m.observeFact('extra', 'new');
+  m.close();
+  const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    const rows = db.prepare('SELECT snapshot FROM slab_journal ORDER BY revision').all()
+      .map(r => JSON.parse(r.snapshot).runtime);
+    assert.equal(rows.length, 3);
+    assert.deepEqual(Object.keys(rows[1].invalidation_ns), ['bytes']);
+    assert.ok(Number.isSafeInteger(rows[1].invalidation_ns.bytes) && rows[1].invalidation_ns.bytes >= 0);
+    assert.equal(rows[1].frozen_blocks, Math.floor(bundle.slab.frozenPrefixTokens / bundle.pageSize));
+    for (const frame of [rows[0], rows[2]]) {
+      assert.deepEqual(frame.invalidation_ns, {});
+      assert.equal(frame.frozen_blocks, undefined);
+    }
+  } finally { db.close(); }
+});
+
 test('durable batches resume staged data and exactly reusable full blocks', { skip: !hasSQLite }, t => {
   const path = tempDB(t);
   const a = ECS.open(path, { pageSize: 8, cacheSalt: 'team' });

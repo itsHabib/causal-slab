@@ -39,6 +39,8 @@ type Slab struct {
 	live                map[string]liveRecord
 	deadBytes           int
 	cumulativeDeadBytes int
+	// Set only for the transaction in which a pack actually occurred.
+	packedPrefix *int
 }
 
 // NewSlab uses the given token budget, page size and cache salt. Its
@@ -179,8 +181,10 @@ func (s *Slab) Pack(query string) (PromptBundle, error) {
 		frozen++
 	}
 	plan := s.planner.PlanTokens(tokens, frozen)
+	complete := frozen / plan.BlockSize
+	s.packedPrefix = &complete
 	return PromptBundle{
 		Prompt: prompt, L0: l0, L1: l1, Delta: delta, Compacted: compact, KV: plan,
-		PrefixHashes: slices.Clone(plan.BlockHashes[:frozen/plan.BlockSize]),
+		PrefixHashes: slices.Clone(plan.BlockHashes[:complete]),
 	}, nil
 }

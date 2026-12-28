@@ -8,6 +8,7 @@ import asyncio
 import functools
 import json
 from threading import RLock
+from time import perf_counter_ns
 from typing import Callable, Sequence
 
 from context_mmu.epistemic import (
@@ -135,6 +136,8 @@ class ECS:
         self._store: persistence.Journal | None = None
         self._prefix: tuple[str, ...] | None = None
         self._annotations = {}
+        # Per-transaction only. Never include an old sample in a later revision.
+        self._invalidation_ns: dict[str, int] = {}
         self._in_tx = False
         self._transaction_task = None
         self._closed = False
@@ -205,15 +208,19 @@ class ECS:
             task = self._check_task()
             saved = persistence.checkpoint(self)
             nested, self._in_tx = self._in_tx, True
+            outer_timings, self._invalidation_ns = self._invalidation_ns, {}
             self._transaction_task = task
             try:
                 yield self
                 if not nested and self._store:
                     self._store.append(self, changed=persistence.modified(self, saved))
+                if nested:
+                    outer_timings.update(self._invalidation_ns)
             except BaseException:
                 persistence.rollback(self, saved)
                 raise
             finally:
+                self._invalidation_ns = outer_timings
                 self._in_tx = nested
                 if not nested:
                     self._transaction_task = None
@@ -247,7 +254,12 @@ class ECS:
                 pin_hash=content_hash(predicate_desc),
                 tags=frozenset(tags),
             )
+            measure = old is not None and self._store is not None
+            if measure:
+                start = perf_counter_ns()
             self.graph.pin_invariant(node)
+            if measure:
+                self._invalidation_ns[id] = perf_counter_ns() - start
             self.slab.put(f"inv:{id}", node.render())
             return node
 
@@ -277,7 +289,12 @@ class ECS:
                 tags=frozenset(tags),
                 base_prior=base_prior,
             )
+            measure = old is not None and self._store is not None
+            if measure:
+                start = perf_counter_ns()
             receipt = self.graph.upsert_fact(fact)
+            if measure:
+                self._invalidation_ns[id] = perf_counter_ns() - start
             if summary is not None:
                 self._annotations[id] = (fact.rev, {"summary": summary})
             self.slab.put(id, content)
@@ -313,11 +330,15 @@ class ECS:
         id: str,
         claim: str,
         *,
-        depends_on: Sequence[str | tuple[str, int]],
+        depends_on: Sequence[str | tuple[str, int]] | None = None,
         confidence: float = 1.0,
     ) -> DerivedClaimNode:
+        """Omit depends_on to resolve names from a prior Autograph scan."""
         if not 0.0 <= float(confidence) <= 1.0:
             raise ValueError("confidence must be within [0, 1]")
+        if depends_on is None:
+            from .autograph import derive_auto_claim
+            return derive_auto_claim(self, id, claim, confidence=confidence)
         with self._write():
             requires = self._resolve(depends_on)
             old = self.graph.get_claim(id)
@@ -364,6 +385,11 @@ class ECS:
         """Observe a file map. Omitted paths are unchanged unless snapshot=True."""
         from .repo_bridge import sync_files
         return sync_files(self, files, snapshot=snapshot, symbols=symbols, auto_symbols=auto_symbols)
+
+    def autograph_sync(self, repo_root=".", *, rebuild=False) -> dict:
+        """Link declarations, callers, tests and static claims in one source snapshot."""
+        from .autograph import autograph_sync
+        return autograph_sync(self, repo_root, rebuild=rebuild)
 
     def sync_repo(self, root, *, symbols=None, auto_symbols=False, paths=None) -> dict:
         """Scan tracked working files once. Optional paths select literal files and directories."""

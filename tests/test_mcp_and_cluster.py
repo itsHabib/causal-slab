@@ -60,7 +60,7 @@ class MCPTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in replies], list(range(10)))
         init, listing, *tools = [r["result"] for r in replies]
         self.assertEqual(init["protocolVersion"], "2025-11-25")
-        self.assertEqual(init["serverInfo"]["version"], "0.3.0")
+        self.assertEqual(init["serverInfo"]["version"], "1.0.0")
         self.assertIn("tools", init["capabilities"])
         self.assertEqual({t["name"] for t in listing["tools"]},
                          {"slab_pack", "belief_invalidate", "handover_capsule", "prefix_route"})

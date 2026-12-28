@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 )
 
@@ -210,6 +211,8 @@ type EpistemicGraph struct {
 	// Set once by Open. Embedded graph writes must use the same journal as Pack.
 	owner *Slab
 	dirty bool // a staged graph or prompt write in Update
+	// Enabled only inside a durable Update. Excludes serialization and I/O.
+	invalidationNS map[string]int64
 	// Other SDKs also record OPEN and CONFIRMED hypotheses. Their IDs can
 	// be pinned and later ruled out, but don't belong in the negative ledger.
 	pending    map[string]storedHypothesis
@@ -262,6 +265,10 @@ func (g *EpistemicGraph) checkID(id string, previous int) error {
 
 func (g *EpistemicGraph) changed(id string) {
 	g.dirty = true
+	if g.invalidationNS != nil && g.revision(id) > 1 {
+		start := time.Now()
+		defer func() { g.invalidationNS[id] = time.Since(start).Nanoseconds() }()
+	}
 	if len(g.dag.children[id]) == 0 {
 		return
 	}

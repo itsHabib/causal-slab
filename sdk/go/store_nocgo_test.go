@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -40,6 +41,16 @@ func checkOnlyJournal(t *testing.T, path string) {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Dir(path))
 	checkStore(t, err)
+	// On removable volumes macOS writes Finder metadata even for a single
+	// new file. Accept only this journal's AppleDouble v2 companion, with
+	// its actual magic and version. Any application sidecar still fails.
+	if runtime.GOOS == "darwin" && len(entries) == 2 && entries[0].Type().IsRegular() &&
+		entries[0].Name() == "._"+filepath.Base(path) {
+		header := readJournal(t, filepath.Join(filepath.Dir(path), entries[0].Name()))
+		if bytes.HasPrefix(header, []byte("\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X")) {
+			entries = entries[1:]
+		}
+	}
 	if len(entries) != 1 || entries[0].Name() != filepath.Base(path) || !entries[0].Type().IsRegular() {
 		t.Fatalf("expected one regular file, got %v", entries)
 	}

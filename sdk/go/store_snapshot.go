@@ -33,13 +33,15 @@ type storedHypothesis struct {
 }
 
 type storedRuntime struct {
-	SDK        string                  `json:"sdk"`
-	Snapshot   string                  `json:"snapshot"`
-	Delta      string                  `json:"delta"`
-	Live       map[string]storedRecord `json:"live"`
-	Dead       int                     `json:"dead_bytes"`
-	Cumulative int                     `json:"cumulative_dead_bytes"`
-	LastHashes []string                `json:"last_hashes"`
+	SDK            string                  `json:"sdk"`
+	Snapshot       string                  `json:"snapshot"`
+	Delta          string                  `json:"delta"`
+	Live           map[string]storedRecord `json:"live"`
+	Dead           int                     `json:"dead_bytes"`
+	Cumulative     int                     `json:"cumulative_dead_bytes"`
+	LastHashes     []string                `json:"last_hashes"`
+	FrozenBlocks   *int                    `json:"frozen_blocks,omitempty"`
+	InvalidationNS map[string]int64        `json:"invalidation_ns,omitempty"`
 }
 
 type storedRecord struct {
@@ -190,6 +192,7 @@ func encodeSnapshot(s *Slab, rev int64, x snapshotExtras, session string) (strin
 	}
 	rt := storedRuntime{
 		SDK: "go", Snapshot: s.snapshot, Delta: s.delta, Live: make(map[string]storedRecord, len(s.live)),
+		FrozenBlocks: s.packedPrefix, InvalidationNS: s.invalidationNS,
 		Dead: s.deadBytes, Cumulative: s.cumulativeDeadBytes, LastHashes: append([]string{}, s.planner.previous...),
 	}
 	for id, rec := range s.live {

@@ -37,8 +37,10 @@ from .tokenizer import ByteTokenizer, CodeTokenizer, TiktokenBPE, Tokenizer
 from .persistence import InvalidSnapshot, StoreConflict
 from .sdk import ECS, ECSTurnBundle, FactObservationResult, tool
 from .repo_bridge import record_test, sync_files, sync_repo
+from .autograph import autograph_sync, derive_auto_claim
+from .studio import export_studio
 
-__version__ = "0.3.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "DEFAULT_KERNEL",
@@ -68,6 +70,9 @@ __all__ = [
     "record_test",
     "sync_files",
     "sync_repo",
+    "autograph_sync",
+    "derive_auto_claim",
+    "export_studio",
     "AsyncMipmapPipeline",
     "CallableBackend",
     "ComputeVerificationReceipt",
