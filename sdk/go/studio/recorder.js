@@ -17,10 +17,15 @@
       }
       for (const worker of frame.workers) workers.set(worker.id, {...worker, revision: frame.revision});
     }
-    return {nodes, workers, edits, stale, frame: frames[index]};
+    const outstanding = new Set();
+    for (const node of nodes.values()) {
+      if (node.status === 'STALE' && !stale.has(node.id)) outstanding.add(node.id);
+    }
+    return {nodes, workers, edits, stale, outstanding, frame: frames[index]};
   }
 
   function kind(node) {
+    if (node.outcome) return 'Test run';
     if (/^(auto|repo):file:/.test(node.id)) return 'File';
     if (/^(auto:body|repo:symbol):/.test(node.id)) return 'Source';
     if (node.id.startsWith('auto:symbol:')) return 'Symbol';
@@ -98,6 +103,11 @@
   // contain unrelated file edits and older, already-stale branches.
   function firstChange(view, children) {
     const changed = [...view.edits];
+    // A telemetry-only checkpoint may follow a failed fix. Keep its
+    // evidence inspectable alongside the worker samples on first open.
+    if (!changed.length && !view.stale.size && !view.outstanding.size) {
+      return [...view.nodes.values()].find(node => node.status === 'FALSIFIED')?.id ?? null;
+    }
     const parents = new Map();
     for (const [id, targets] of children) {
       for (const target of targets) {
@@ -105,7 +115,7 @@
         parents.get(target).push(id);
       }
     }
-    const leadsToStale = new Set(view.stale);
+    const leadsToStale = new Set(view.stale.size ? view.stale : view.outstanding);
     for (const id of leadsToStale) {
       for (const parent of parents.get(id) || []) leadsToStale.add(parent);
     }
@@ -113,7 +123,27 @@
     return changed.find(key => file(key) && leadsToStale.has(key)) ??
       changed.find(key => leadsToStale.has(key)) ??
       changed.find(key => file(key) && children.has(key)) ??
-      changed.find(key => children.has(key)) ?? changed[0] ?? [...view.stale][0] ?? null;
+      changed.find(key => children.has(key)) ?? changed[0] ?? [...view.stale][0] ?? [...view.outstanding][0] ?? null;
+  }
+
+  function changeGroups(view, filter = '') {
+    const matches = id => !filter || label(id).toLowerCase().includes(filter);
+    const files = [], results = [], other = [];
+    for (const id of view.edits) {
+      if (!matches(id) || view.nodes.get(id).status === 'STALE') continue;
+      const type = kind(view.nodes.get(id));
+      if (type === 'File') files.push(id);
+      else if (type === 'Test run') results.push(id);
+      else other.push(id);
+    }
+    const groups = [['Files', files], ['Test results', results],
+      ['Newly stale', [...view.stale].filter(matches)],
+      ['Still stale', [...view.outstanding].filter(matches)], ['Observations', other]];
+    if (filter || !view.edits.size) {
+      groups.push(['Other nodes', Array.from(view.nodes.keys()).filter(id =>
+        !view.edits.has(id) && view.nodes.get(id).status !== 'STALE' && matches(id))]);
+    }
+    return groups.filter(([, ids]) => ids.length);
   }
 
   function lastInvalidation(frames) {
@@ -138,7 +168,7 @@
   }
 
   if (typeof module === 'object' && module.exports) {
-    module.exports = {snapshot, edges, cone, pathTo, firstChange, kind, label, rowLabels, lastInvalidation, timeLabel, segments};
+    module.exports = {snapshot, edges, cone, pathTo, firstChange, changeGroups, kind, label, rowLabels, lastInvalidation, timeLabel, segments};
     return;
   }
 
@@ -165,6 +195,7 @@
   function empty(text) { return el('p', 'empty', text); }
   function status(node) {
     if (node.deleted) return 'Deleted';
+    if (node.outcome) return node.outcome;
     if (node.status === 'STALE') return view.stale.has(node.id) ? 'Newly stale' : 'Still stale';
     if (node.status === 'FALSIFIED') return 'Ruled out';
     if (node.status === 'VALID') return 'Valid';
@@ -178,7 +209,9 @@
     const [title, file] = rowLabels(id);
     const main = el('span', 'row-main');
     main.append(el('span', 'row-title', title));
-    if (file) {
+    if (node?.outcome) {
+      main.append(el('small', node.outcome === 'Failed' ? 'bad' : 'good', node.outcome));
+    } else if (file) {
       const hint = cls === 'change' && node ? kind(node) + ' · ' : '';
       main.append(el('small', '', hint + file));
     }
@@ -212,26 +245,16 @@
     const list = $('changes');
     list.replaceChildren();
     const filter = $('filter').value.trim().toLowerCase();
-    const matches = id => !filter || label(id).toLowerCase().includes(filter);
-    const matched = Array.from(view.edits).filter(matches);
-    const files = matched.filter(id => kind(view.nodes.get(id)) === 'File');
-    const other = matched.filter(id => kind(view.nodes.get(id)) !== 'File');
-    const groups = [['Files', files], ['Observations', other],
-      ['Newly stale', Array.from(view.stale).filter(id => !view.edits.has(id) && matches(id))]];
-    if (filter || !view.edits.size) {
-      groups.push(['Other nodes', Array.from(view.nodes.keys()).filter(id =>
-        !view.edits.has(id) && !view.stale.has(id) && matches(id))]);
-    }
     if (!view.edits.size && !filter) list.append(empty('No graph edits at this revision. Browse recorded nodes below.'));
-    for (const [title, ids] of groups) {
-      if (!ids.length) continue;
+    for (const [title, ids] of changeGroups(view, filter)) {
       list.append(headline(title + ' · ' + ids.length));
       ids.sort((a, b) => label(a).localeCompare(label(b)));
       page(list, ids, id => {
         const b = row(id, choose, 'change');
         b.dataset.id = id;
         b.setAttribute('aria-pressed', String(id === root));
-        b.prepend(el('span', 'dot ' + (view.stale.has(id) ? 'stale' : '')));
+        const node = view.nodes.get(id);
+        b.prepend(el('span', 'dot ' + (node.status === 'STALE' || node.outcome === 'Failed' ? 'stale' : '')));
         return b;
       });
     }
@@ -253,7 +276,8 @@
     }
     pane.append(el('h3', 'selected-title', label(id)));
     const flags = el('div', 'flags');
-    flags.append(pill('r' + node.rev), pill(status(node), node.status === 'STALE' ? 'alert' : ''));
+    flags.append(pill('r' + node.rev), pill(status(node),
+      node.status === 'STALE' || node.outcome === 'Failed' ? 'alert' : ''));
     if (view.edits.has(id) && node.invalidation_ns != null) flags.append(pill(timeLabel(node.invalidation_ns)));
     pane.append(flags);
     if (node.text) pane.append(el('p', 'statement', node.text));
@@ -426,8 +450,10 @@
     $('source').textContent = view.frame.sdk;
     const claims = [...view.nodes.values()].filter(n => n.kind === 'claim');
     $('summary').replaceChildren();
-    for (const [total, text, cls] of [[view.stale.size, 'newly stale', 'bad'],
-      [claims.filter(n => n.status === 'VALID').length, 'valid claims', 'good']]) {
+    const stats = [[view.stale.size, 'newly stale', 'bad']];
+    if (view.outstanding.size) stats.push([view.outstanding.size, 'still stale', 'bad']);
+    stats.push([claims.filter(n => n.status === 'VALID').length, 'valid claims', 'good']);
+    for (const [total, text, cls] of stats) {
       const stat = el('div', cls);
       stat.append(el('strong', '', total), el('span', '', text));
       $('summary').append(stat);

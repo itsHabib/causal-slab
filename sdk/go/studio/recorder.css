@@ -47,7 +47,7 @@ header { border-bottom: 1px solid var(--line); }
 .intro { justify-content: space-between; margin: 25px 0 21px; }
 h1 { font: 500 clamp(34px, 4vw, 48px)/1.12 Georgia, serif; letter-spacing: -.045em; }
 .intro p { color: var(--muted); margin-top: 6px; }
-.summary { gap: 24px; }
+.summary { flex-wrap: wrap; gap: 24px; }
 .summary > div { display: grid; white-space: nowrap; gap: 1px; }
 .summary > div + div { padding-left: 24px; border-left: 1px solid var(--line); }
 .summary strong { font: 500 31px/1.05 var(--mono); letter-spacing: -.055em; }

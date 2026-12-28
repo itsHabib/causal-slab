@@ -132,6 +132,11 @@ def _node(kind, item, timings):
         if sha256(item[content].encode()).hexdigest() != item[digest]:
             raise InvalidSnapshot("Bad observation digest")
         node["digest"] = item[digest][:12]
+        if kind == "fact" and key.startswith("test:"):
+            if item[content] == "passed":
+                node["outcome"] = "Passed"
+            elif re.fullmatch(r"failed sha256:[0-9a-f]{64}", item[content]):
+                node["outcome"] = "Failed"
         if key.startswith(("repo:", "auto:")) and item[content] == "deleted":
             node["deleted"] = True
     else:

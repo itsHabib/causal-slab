@@ -127,6 +127,17 @@ func TestStudioSQLiteInEitherBuild(t *testing.T) {
 	if !bytes.Equal(before, after) || len(got.Frames) != 5 || !reflect.DeepEqual(readRecording(t, py), got) {
 		t.Fatal("unexpected SQLite change or inconsistent mixed-language replay")
 	}
+	for i, want := range []string{"Passed", "", "Failed", "Passed", ""} {
+		var outcome string
+		for _, n := range got.Frames[i].Nodes {
+			if n.ID == "test:TestGate.test_short_reply" {
+				outcome = n.Outcome
+			}
+		}
+		if outcome != want {
+			t.Fatalf("revision %d: test outcome %q, want %q", i+1, outcome, want)
+		}
+	}
 }
 
 func TestStudioNoCreateAndNoCorruptReplay(t *testing.T) {

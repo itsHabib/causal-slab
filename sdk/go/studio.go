@@ -160,6 +160,7 @@ type studioNode struct {
 	Kind           string     `json:"kind"`
 	Rev            int        `json:"rev"`
 	Digest         string     `json:"digest,omitempty"`
+	Outcome        string     `json:"outcome,omitempty"`
 	Deleted        bool       `json:"deleted,omitempty"`
 	Status         string     `json:"status,omitempty"`
 	Text           string     `json:"text,omitempty"`
@@ -253,7 +254,15 @@ func (r *recording) add(revision int64, data string) error {
 			continue
 		}
 		deleted := f.Content == "deleted" && (strings.HasPrefix(f.ID, "repo:") || strings.HasPrefix(f.ID, "auto:"))
-		appendNode(studioNode{ID: f.ID, Rev: f.Rev, Kind: "fact", Digest: f.SourceHash[:12], Deleted: deleted})
+		node := studioNode{ID: f.ID, Rev: f.Rev, Kind: "fact", Digest: f.SourceHash[:12], Deleted: deleted}
+		if strings.HasPrefix(f.ID, "test:") {
+			if f.Content == "passed" {
+				node.Outcome = "Passed"
+			} else if digest, ok := strings.CutPrefix(f.Content, "failed sha256:"); ok && validBlocks([]string{digest}) {
+				node.Outcome = "Failed"
+			}
+		}
+		appendNode(node)
 	}
 	for _, i := range byID(g.invariants) {
 		if changed(i.ID, i.Rev, "") {

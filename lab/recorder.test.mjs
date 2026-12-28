@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 
 const source = '../sdk/go/studio/recorder.js';
-const {snapshot, edges, cone, pathTo, firstChange, kind, label, rowLabels, lastInvalidation, timeLabel, segments} =
+const {snapshot, edges, cone, pathTo, firstChange, changeGroups, kind, label, rowLabels, lastInvalidation, timeLabel, segments} =
   createRequire(import.meta.url)(source);
 const fact = (id, rev = 1) => ({id, rev, kind: 'fact'});
 const claim = (id, deps, status = 'VALID') =>
@@ -57,6 +57,30 @@ test('a file only lights edited bodies and their stale dependencies, including e
   assert.equal(snapshot(frames,2).nodes.get('ready').status,'STALE');
 });
 
+test('after a passing repair the outstanding conclusion is visible and still pins the prior test', () => {
+  const check = 'auto:test:check.py#test_write', run = 'test:test_write', file = 'auto:file:check.py';
+  const source = claim(check, ['body']), conclusion = claim('ready', [check]);
+  const frames = [
+    frame(1, [fact(file), fact('body'), source, conclusion, {...fact(run), outcome:'Passed'}]),
+    frame(2, [fact(file, 2), fact('body', 2), {...source, status:'STALE'},
+      {...conclusion, status:'STALE'}, {...fact(run, 2), outcome:'Failed'}]),
+    frame(3, [fact(file, 3), fact('body', 3), {...source, rev:2, requires:[['body', 3]]},
+      {...fact(run, 3), outcome:'Passed'}]),
+  ];
+  const repaired = snapshot(frames, 2);
+  assert.deepEqual([...repaired.stale], []);
+  assert.deepEqual([...repaired.outstanding], ['ready']);
+  assert.deepEqual(changeGroups(repaired, 'ready'), [['Still stale', ['ready']]]);
+  assert.deepEqual(changeGroups(repaired).slice(0, 3), [
+    ['Files', [file]], ['Test results', [run]], ['Still stale', ['ready']],
+  ]);
+  assert.equal(kind(repaired.nodes.get(run)), 'Test run');
+  assert.equal(kind(repaired.nodes.get(check)), 'Test');
+  assert.equal(firstChange(repaired, edges(repaired)), check);
+  assert.deepEqual(cone(edges(repaired), check).waves, [[check], ['ready']]);
+  assert.equal(lastInvalidation(frames), 1);
+});
+
 test('unrelated stale roots, diamonds and a fresh revision pin are not conflated', () => {
   const view = snapshot([frame(1, [
     fact('root',2), fact('__proto__',2), claim('first',['root'],'STALE'),
@@ -80,4 +104,13 @@ test('worker lanes preserve the last real observation and distinguish lost prior
   assert.deepEqual(segments(a),[['frozen',3],['tail',2],['lost',4]]);
   assert.deepEqual(segments(b),[['frozen',0],['tail',5],['lost',4]]);
   assert.equal(lastInvalidation(frames),-1);
+});
+
+test('a worker checkpoint keeps the prior failed fix in the inspector', () => {
+  const failure = {id:'proposal',kind:'hypothesis',rev:1,status:'FALSIFIED',trace:'short write'};
+  const frames = [frame(1,[failure]),frame(2,[],[{id:'writer',blocks:12,reused:10,invalidated:2}])];
+  const view = snapshot(frames,1);
+  assert.equal(view.edits.size,0);
+  assert.equal(firstChange(view,edges(view)),failure.id);
+  assert.equal(view.workers.get('writer').reused,10);
 });

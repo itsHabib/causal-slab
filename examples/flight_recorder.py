@@ -49,6 +49,8 @@ def run(db: Path, source: Path, output: Path) -> None:
     with ECS.open(db) as mem:
         with mem.transaction():
             mem.autograph_sync(source)
+            mem.record_test("TestGate.test_short_reply", passed=True)
+            mem.record_test("TestGate.test_retry", passed=True)
             mem.step_prompt(query="Which check protects the save?")
         with mem.transaction():
             mem.derive_claim("save-complete", "The save rejects partial writes in `TestGate.test_short_reply`.")
@@ -59,8 +61,10 @@ def run(db: Path, source: Path, output: Path) -> None:
         trace = check(source, broken=True)
         with mem.transaction():
             changed = mem.autograph_sync(source)
-            mem.rule_out("accept-positive-count", "Accept any positive byte count as a complete write",
-                         falsifying_trace=trace, evidence=["auto:body:limits/rules.py#complete"])
+            mem.record_test("TestGate.test_short_reply", passed=False, trace=trace,
+                            hypothesis_id="accept-positive-count",
+                            description="Accept any positive byte count as a complete write")
+            mem.record_test("TestGate.test_retry", passed=True)
             mem.step_prompt(query="Which conclusion needs another check?")
         print("Recheck", ", ".join(changed["stale_cone"]))
         if "save-complete" not in changed["stale_cone"] or "retry-bound" in changed["stale_cone"]:
@@ -70,6 +74,8 @@ def run(db: Path, source: Path, output: Path) -> None:
         check(source, broken=False)
         with mem.transaction():
             mem.autograph_sync(source, rebuild=True)
+            mem.record_test("TestGate.test_short_reply", passed=True)
+            mem.record_test("TestGate.test_retry", passed=True)
             if list(mem.stale_cone()) != ["save-complete"]:
                 raise RuntimeError("Rebuilding static links should leave the conclusion stale")
             mem.step_prompt(query="Is the repaired rule ready for review?")

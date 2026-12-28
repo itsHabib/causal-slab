@@ -86,6 +86,7 @@ jobs:
           file "$RUNNER_TEMP/handoff" | grep 'statically linked'
           go build -o "$RUNNER_TEMP/slabd" ./cmd/slabd
           file "$RUNNER_TEMP/slabd" | grep 'statically linked'
+          go run ./examples/worker_replay --out "$RUNNER_TEMP/workers.html"
           (cd autograph/testdata/dispatch && go test -count=1 ./...)
           (cd autograph/testdata/python && python3 -B -m unittest discover -s tests)
           node --test autograph/testdata/web/test/gate.test.mjs
