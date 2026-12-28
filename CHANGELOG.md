@@ -1,6 +1,6 @@
 # Causal Slab changes
 
-## Causal Slab 0.3.0 · unreleased
+## Causal Slab 0.3.0
 
 - Open a shared local SQLite WAL journal from Go, Python, Node, MCP or the HTTP service. Each write checks the previous revision. Related changes can commit together.
 - Track file and symbol digests, test evidence, rejected fixes and explicit invariants. [Follow two real applications across process restarts](docs/DOGFOODING.md).

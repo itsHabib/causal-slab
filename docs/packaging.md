@@ -21,7 +21,7 @@ python3 -m pip install --no-index --no-deps dist/causal_slab-0.3.0-py3-none-any.
 python3 -m causal_slab mcp --self-test
 ```
 
-Omit `ECS_SKIP_NATIVE_BUILD` to try building the C11 acceleration kernel on the target machine. The optional Rust selector extension is separate. `python3 -m causal_slab select … --json` reports the active backend. No extra package is required for the four slab tools over stdio. The [older, read-only selection server](../bindings/mcp/README.md) has separate dependencies. Node and Rust package versions are independent of the Python release number.
+Omit `ECS_SKIP_NATIVE_BUILD` to try building the C11 acceleration kernel on the target machine. The optional Rust selector extension is separate. `python3 -m causal_slab select … --json` reports the active backend. No extra package is required for the four slab tools over stdio. The [older, read-only selection server](../bindings/mcp/README.md) has separate dependencies. Rust selector crate versions are independent of the Causal Slab release number.
 
 ## Migrate a planner
 

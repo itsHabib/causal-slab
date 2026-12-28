@@ -1,6 +1,6 @@
 {
   "name": "causal-slab",
-  "version": "1.0.0",
+  "version": "0.3.0",
   "description": "Causal Slab for Node.js. Track changing evidence, persist agent handoffs and plan prompt block reuse.",
   "license": "MIT",
   "author": "Michael Habib",
