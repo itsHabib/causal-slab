@@ -1,5 +1,12 @@
 # Causal Slab changes
 
+## Causal Slab 1.0.0 (unreleased)
+
+- [Autograph](docs/autograph.md) resolves local Go, Python, JavaScript and TypeScript declarations, tests and named agent claims from either SDK. Edits invalidate dependent evidence while preserving untouched siblings.
+- [slabd](docs/slabd.md) exchanges multi-writer revision vectors and permanent failed-fix records. Its router reserves current workers using complete 64-token prefix blocks.
+- [Flight Recorder](docs/studio.md) exports a private HTML timeline from native or SQLite history. Go, Python and Node journal writes can record invalidation durations and frozen block counts. Older rows remain readable.
+- The shared journal schema and explicit dependency APIs remain at their existing versions.
+
 ## Causal Slab 0.3.0
 
 - Open a shared local SQLite WAL journal from Go, Python, Node, MCP or the HTTP service. Each write checks the previous revision. Related changes can commit together.

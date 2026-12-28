@@ -84,6 +84,11 @@ jobs:
           go test -count=1 ./...
           go build -o "$RUNNER_TEMP/handoff" ./examples/agent_handoff_cli
           file "$RUNNER_TEMP/handoff" | grep 'statically linked'
+          go build -o "$RUNNER_TEMP/slabd" ./cmd/slabd
+          file "$RUNNER_TEMP/slabd" | grep 'statically linked'
+          (cd autograph/testdata/dispatch && go test -count=1 ./...)
+          (cd autograph/testdata/python && python3 -B -m unittest discover -s tests)
+          node --test autograph/testdata/web/test/gate.test.mjs
       - name: Require all three runtimes and SQLite
         run: |
           node -e "require('node:sqlite')"
@@ -120,9 +125,9 @@ jobs:
         env:
           CONTEXT_MMU_BIN: ${{ github.workspace }}/target/debug/context-mmu
         run: |
-          for f in bindings/node/*.mjs lab/*.mjs lab/*.js lab/ecs/*.js; do
+          for f in bindings/node/*.mjs lab/*.mjs lab/*.js lab/ecs/*.js sdk/go/studio/recorder.js; do
             node --check "$f"
           done
           (cd bindings/node && npm test)
-          node --test lab/lab.test.mjs
+          node --test lab/lab.test.mjs lab/recorder.test.mjs
           node lab/generate.mjs --check

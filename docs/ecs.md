@@ -1,6 +1,6 @@
 # Which claims need another test?
 
-You change one function in a file containing two checks. A claim about the other function still has evidence. A claim about the changed function needs another look, as does anything derived from it. Try this in an empty directory with the [Python package](packaging.md) available.
+You change one function in a file containing two checks. A claim about the other function still has evidence. A claim about the changed function needs another look, as does anything derived from it. For a source tree, start with [Autograph](autograph.md) to infer dependencies and [Flight Recorder](studio.md) to follow the resulting changes. The example below uses explicit links for an in-memory snippet. Try it in an empty directory with the [Python package](packaging.md) available.
 
 ```python
 from causal_slab import ECS

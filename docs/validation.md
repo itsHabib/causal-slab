@@ -49,6 +49,23 @@ From the checkout with Python 3.10+, Rust 1.85+ and Node 22+, run **python3 scri
 
 The harness compares each turn, including the physical prompt, token counts, packed slices, solver diagnostics, reasons why a matching rule fired and stream state outputs. [CELF](../bench/results/differential.json) and [automatic search](../bench/results/differential-auto.json) each replay the same 5,000 sequences of requests and edits. The mulberry32 pseudorandom generator uses seed 20261221 to reproduce all 32,477 turns in each mode. The [sealed contract](../contracts/.contract-lock.json) retains pin **01ce0631e2408205935fcec9d37256d45dadcdf107292c93b7cb5056858ec4be**.
 
+### Check Causal Slab without listening sockets
+
+Use the following commands from the repository root in a restricted build environment. The offline transport switch runs the service assertions through local pipes and direct HTTP handlers. The daemon tests always use in-memory clients and listeners. For offline Rust builds the locked crates must already be cached.
+
+```sh
+export ECS_TEST_OFFLINE=1 ECS_TEST_LIVE_HTTP=0 CARGO_NET_OFFLINE=true GOPROXY=off
+python3 -B scripts/check.py
+python3 -B scripts/check_quickstarts.py
+(cd sdk/go && CGO_ENABLED=0 go test -count=1 ./...)
+(cd sdk/go && CGO_ENABLED=1 go test -race -count=1 ./...)
+(cd sdk/go && CGO_ENABLED=0 go test -count=1 -v ./cluster -run 'TestPrefixBlockHitRate|TestSubMillisecondLocalFailover')
+```
+
+The last command reports page hits on a deterministic workload and local failover time after a health change. It excludes failure detection and network time. Use the [cluster guide](slabd.md) for workload details and the [recorder example](studio.md) for a local end-to-end replay.
+
+### Optional integrations
+
 For the full optional checks, use **Python 3.11+** for the pinned Tree-sitter grammars. Start with the virtual environment and release build above. The explicit fetch commands download public model vocabularies. These tests need no model weights.
 
 ~~~sh

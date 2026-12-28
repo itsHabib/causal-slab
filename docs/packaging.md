@@ -1,4 +1,4 @@
-# Run Causal Slab 0.3 from source
+# Run Causal Slab 1.0 from source
 
 If a second agent needs to reopen the first agent’s work, give both processes the same local database path and session name. Start with a fresh private directory. Do not reuse a production database to try the examples.
 
@@ -7,6 +7,8 @@ If a second agent needs to reopen the first agent’s work, give both processes 
 | Python | Python 3.10+ with the standard SQLite module | `from causal_slab import ECS` |
 | Go | Go 1.22+ in `sdk/go`. `CGO_ENABLED=0` uses the standard library. Sharing SQLite with other SDKs requires cgo, a C compiler and SQLite development files | `slab "github.com/itsHabib/causal-slab/sdk/go"` |
 | Node | Node 20+ for memory, 22.13+ with `node:sqlite` for persistence. Use Node 24+ to run the TypeScript snippet directly | `bindings/node/ecs.mjs` with TypeScript declarations |
+
+[Autograph](autograph.md) uses the local Go 1.22+ toolchain to scan Go from Python and an isolated Python 3.10+ interpreter to scan Python from Go. Both scan JS/TS directly. The wheel carries the parser sources and the [offline recorder](studio.md) assets. A [static daemon](slabd.md) runs without either interpreter or a compiler after the build.
 
 From the repository root, `python3 -B scripts/check_quickstarts.py` exercises all three column examples without an install. It needs the full toolchain above. For a Go consumer in a separate local module, point a `replace` directive for `github.com/itsHabib/causal-slab/sdk/go` at the checkout’s `sdk/go` directory. Go's package name is `ecs`. Use the alias `slab` in the examples. Use `slab.Open` for persistence in either build. [Which file can I reopen?](ecs.md#static-go-journals)
 
@@ -17,7 +19,7 @@ No wheel is needed to run from the repository root. To run from other projects, 
 ```sh
 mkdir -p dist
 ECS_SKIP_NATIVE_BUILD=1 python3 -B -c 'import _pep517_backend as b; print(b.build_wheel("dist"))'
-python3 -m pip install --no-index --no-deps dist/causal_slab-0.3.0-py3-none-any.whl
+python3 -m pip install --no-index --no-deps dist/causal_slab-1.0.0-py3-none-any.whl
 python3 -m causal_slab mcp --self-test
 ```
 

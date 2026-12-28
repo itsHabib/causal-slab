@@ -1,20 +1,32 @@
 # Causal Slab
 
-**Durable working memory for coding agents.** Sync a changed file and Causal Slab flags the conclusions linked to it. It remembers failed fixes across restarts and appends corrections so a GPU can reuse the cached start of the prompt.
+**Durable working memory for coding agents.** An agent edits a writer so it reports success after saving **5 of 20 bytes**. Its tests live in another package. Which conclusion just lost its evidence, and which test should run again?
+
+Causal Slab 1.0 follows a changed declaration through its callers to tests and agent claims. It retains failed fixes across restarts. The Flight Recorder lets the next engineer inspect the exact revisions behind a decision.
+
+## Replay a short write
+
+Run this from a checkout with Python 3.10+ and open `flight-recorder.html` locally. The demo changes a disposable copy, runs both tests before and after the edit, repairs the rule and verifies it again.
+
+```sh
+python3 -B examples/flight_recorder.py
+```
+
+At revision 3, press **Replay**. Follow `complete` through `accept` to `TestGate.test_short_reply` and `save-complete`. Open **RuledOut** to see the failure. The independent retry check stays valid. At revision 4 the source is repaired, but the agent's conclusion still needs a check. Revision 5 records that check.
+
+| To do this | Start here |
+|---|---|
+| Track a local Go, Python or JS/TS project without a hand-written dependency list | [Autograph and the two SDKs](docs/autograph.md) |
+| Share facts and failed fixes across workers, then route a request to a current replica | [The pure Go slabd daemon](docs/slabd.md) |
+| Inspect a private SQLite or native journal in one offline file | [Flight Recorder](docs/studio.md) |
+
+## Evidence and performance
 
 | Inside the slab | Result |
 |---|---|
 | [Stale-cone sweep](docs/DOGFOODING.md#stale-cone-timings) · Apple M5 | **78.4 ns** C11 with ARM64 NEON for the affected claims and their recheck order. **152.7 ns** Go `uint64` bitsets for the same seven claims on a 17-node graph. The [v0.2 report](https://github.com/itsHabib/causal-slab/blob/110641fdf9e3a50b4cc14e4baaa1c0ee24c9e68b/README.md) listed **241 ns** per C sweep. |
 | [Multi-GPU prefix affinity](docs/DOGFOODING.md#the-separate-multi-gpu-routing-experiment) | **89.67%** cache hits versus **10.86%** round robin on 4,096 requests across eight simulated GPUs. |
 | [Zero-dependency SDKs](docs/packaging.md) | **Go · Python · TypeScript/Node**. Static Go persists with `CGO_ENABLED=0`. SQLite shares a journal across languages. |
-
-An agent changes a writer so it accepts **5 of 20 bytes** as a successful save. The next agent needs to know which checks to rerun and which fix already failed.
-
-```text
-writer changed  → detects short writes → safe output    RECHECK BOTH
-test unchanged  → covers short writes                  STILL VALID
-failed attempt  → accept any positive byte count       SKIP THIS TRY
-```
 
 **Run a handoff** from the checkout. Each demo starts a fresh process. It reads the journal and skips a fix the previous process ruled out.
 
@@ -25,7 +37,7 @@ python3 -B examples/multi_agent_wal_dogfood.py
 
 ## One handoff in three languages
 
-Run `python3 -B scripts/check_quickstarts.py` to try all three columns in a temporary directory. They share a fresh SQLite file. When TypeScript changes the rule, the two claims Python derived from it need another check. Those claims form the **stale cone**. You supply the dependency links and decide which idea a failed test rules out. The SDK tracks file revisions and follows the links on each sync.
+Run `python3 -B scripts/check_quickstarts.py` to try all three columns in a temporary directory. They share a fresh SQLite file. When TypeScript changes the rule, the two claims Python derived from it need another check. Those claims form the **stale cone**. This example uses explicit pins for an in-memory rule. [Autograph](docs/autograph.md) infers the links for source declarations and named tests.
 
 <table>
 <thead><tr><th>Go · observe the rule</th><th>Python · derive two claims</th><th>TypeScript · change the rule</th></tr></thead>
