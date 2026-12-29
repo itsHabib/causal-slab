@@ -13,6 +13,7 @@ import select
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 
@@ -20,6 +21,16 @@ from causal_slab import Client, NotPrimary
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = (8 << 20) + 1
+
+
+def go_build_env(race: bool) -> dict[str, str]:
+    env = dict(os.environ, CGO_ENABLED=str(int(race)), GOPROXY="off", GOTOOLCHAIN="local")
+    if race and sys.platform == "darwin" and os.access("/private/tmp", os.W_OK):
+        # macOS external clang/ld linking (-race) corrupts ARM64 relocations if
+        # go-link-* scratch objects land on an exFAT external volume TMPDIR.
+        env["TMPDIR"] = "/private/tmp"
+        env["GOTMPDIR"] = "/private/tmp"
+    return env
 
 
 @contextmanager
@@ -104,9 +115,8 @@ class ReplicaGroup:
         if not self.executable:
             self.executable = self.directory / "slabd"
             flags = ["-race"] if self.race else []
-            env = dict(os.environ, CGO_ENABLED=str(int(self.race)), GOPROXY="off", GOTOOLCHAIN="local")
             subprocess.run(["go", "build", "-p", "2", *flags, "-o", self.executable, "./cmd/slabd"],
-                           cwd=ROOT / "sdk/go", env=env, check=True)
+                           cwd=ROOT / "sdk/go", env=go_build_env(self.race), check=True)
         if self.tcp:
             with ExitStack() as ports:
                 self.urls = []

@@ -1,16 +1,20 @@
 package causalslab_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -324,5 +328,88 @@ func TestMultiClientDoesNotChangeReboundEndpoint(t *testing.T) {
 	}
 	if _, err := os.Stat(cfg.Snapshot); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("compacted wrong history", err)
+	}
+}
+
+func TestMultiClientSurvivesSimultaneousKeepAliveClose(t *testing.T) {
+	// Use in-memory net.Pipe connections inside a real *http.Transport so
+	// keep-alive pooling runs without binding a loopback port.
+	var primaryDials, standbyDials atomic.Int32
+	var dropWriteOnSecond atomic.Bool
+
+	servePipe := func(c net.Conn, role string, connNum int32) {
+		defer c.Close()
+		r := bufio.NewReader(c)
+		for reqNum := 0; ; reqNum++ {
+			for {
+				line, err := r.ReadString('\n')
+				if err != nil {
+					return
+				}
+				if strings.TrimSpace(line) == "" {
+					break
+				}
+			}
+			var req struct {
+				Method string `json:"method"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r, 512)).Decode(&req); err != nil {
+				return
+			}
+			if role == "primary" && connNum == 1 && reqNum == 1 {
+				// Simulate simultaneous server IdleTimeout close on reused keep-alive conn 1.
+				return
+			}
+			if role == "primary" && dropWriteOnSecond.Load() && req.Method == "epoch_register" {
+				// Dropping a mutation connection must NEVER replay!
+				return
+			}
+			h := head(2, 10)
+			h.Role = role
+			if role == "standby" {
+				h.LeaderHint = "p"
+			}
+			body := frame(h)
+			_, _ = fmt.Fprintf(c, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", len(body), body)
+		}
+	}
+
+	tr := &http.Transport{
+		IdleConnTimeout: 30 * time.Second,
+		DialContext: func(_ context.Context, _, addr string) (net.Conn, error) {
+			clientConn, serverConn := net.Pipe()
+			if strings.HasPrefix(addr, "primary.invalid") {
+				n := primaryDials.Add(1)
+				go servePipe(serverConn, "primary", n)
+			} else {
+				n := standbyDials.Add(1)
+				go servePipe(serverConn, "standby", n)
+			}
+			return clientConn, nil
+		},
+	}
+	defer tr.CloseIdleConnections()
+
+	c, err := slab.NewMultiClient([]string{"http://primary.invalid", "http://standby.invalid"}, tr)
+	must(t, err)
+	defer c.Close()
+
+	ctx := context.Background()
+	info1, err := c.Info(ctx)
+	must(t, err)
+	if info1.Role != "primary" {
+		t.Fatal(info1)
+	}
+	// 2nd Info hits reused conn 1 simultaneous close -> net/http redials primary (conn 2) cleanly!
+	info2, err := c.Info(ctx)
+	must(t, err)
+	if info2.Role != "primary" || standbyDials.Load() != 0 || primaryDials.Load() != 2 {
+		t.Fatalf("expected clean primary redial without standby fallback: info=%+v primaryDials=%d standbyDials=%d",
+			info2, primaryDials.Load(), standbyDials.Load())
+	}
+	// Mutations must remain non-replayable (ErrUnknownOutcome) if dropped mid-request.
+	dropWriteOnSecond.Store(true)
+	if _, err := c.Register(ctx, "never-replay"); !errors.Is(err, slab.ErrUnknownOutcome) || standbyDials.Load() != 0 {
+		t.Fatalf("expected ErrUnknownOutcome without replay, got err=%v standbyDials=%d", err, standbyDials.Load())
 	}
 }

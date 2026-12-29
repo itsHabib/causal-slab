@@ -22,7 +22,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import causal_slab as slab
-from benchmarks.replica_group import ReplicaGroup, worker_client
+from benchmarks.replica_group import ReplicaGroup, go_build_env, worker_client
 from benchmarks.crash_torture_swarm import COMMIT, FRAME, REGISTER, crc32c, transactions
 
 SNAPSHOT, TERM_PROMOTE, REPLICA_SEGMENT = 9, 10, 11
@@ -238,9 +238,8 @@ def cut(pair, before, number):
 def run(directory, rounds, tcp, race):
     executable = directory / "failover-worker"
     flags = ["-race"] if race else []
-    env = dict(os.environ, CGO_ENABLED=str(int(race)), GOPROXY="off", GOTOOLCHAIN="local")
     subprocess.run(["go", "build", "-p", "2", *flags, "-o", executable, "./cmd/failover-worker"],
-                   cwd=ROOT / "sdk/go", env=env, check=True)
+                   cwd=ROOT / "sdk/go", env=go_build_env(race), check=True)
     with ReplicaGroup(directory, tcp=tcp, race=race) as pair, ExitStack() as stack, pair.client() as driver:
         driver.register("seed")
         driver.commit_if_fresh(driver.observe("seed"), "17")

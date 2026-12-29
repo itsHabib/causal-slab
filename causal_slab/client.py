@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 import http.client
 import json
+import socket
 import subprocess
 import threading
 import time
@@ -222,7 +223,7 @@ class Client:
                     cleanup.callback(self._child.stdout.close)
                     cleanup.callback(self._child.stdin.close)
 
-    def _exchange(self, body: bytes) -> bytes:
+    def _exchange(self, body: bytes, *, read: bool = False) -> bytes:
         if self._streams:
             reader, writer = self._streams
             try:
@@ -236,8 +237,32 @@ class Client:
             except BaseException as exc:
                 self._stream_error = exc
                 raise
-        self._http.request("POST", "/rpc", body, {"Content-Type": "application/json"})
-        reply = self._http.getresponse()
+        for retry in range(2):
+            sock = getattr(self._http, "sock", None)
+            reused = isinstance(sock, socket.socket)
+            if type(sock) is socket.socket:
+                timeout = sock.gettimeout()
+                try:
+                    sock.setblocking(False)
+                    sock.recv(1, socket.MSG_PEEK)
+                    # An idle HTTP/1.1 client socket must have zero unread bytes
+                    # before sending a request; EOF or unread data means it closed
+                    # (e.g. slabd IdleTimeout) before any byte of this call left.
+                    self._http.close()
+                    reused = False
+                except BlockingIOError:
+                    sock.settimeout(timeout)
+                except OSError:
+                    self._http.close()
+                    reused = False
+            try:
+                self._http.request("POST", "/rpc", body, {"Content-Type": "application/json"})
+                reply = self._http.getresponse()
+                break
+            except (OSError, http.client.HTTPException):
+                self._http.close()
+                if not (read and reused and retry == 0):
+                    raise
         if reply.status != 200:
             self._http.close()
             raise ValueError(f"slabd returned HTTP {reply.status}")
@@ -264,7 +289,7 @@ class Client:
                 raise RuntimeError("slabd stream unusable") from self._stream_error
             for attempt in range(self._attempts):
                 try:
-                    result = json.loads(self._exchange(body))
+                    result = json.loads(self._exchange(body, read=read))
                     if (not isinstance(result, dict) or type(result.get("id")) is not int
                             or result["id"] != 1 or result.get("jsonrpc") != "2.0"
                             or ("result" in result) == ("error" in result)):
@@ -384,8 +409,8 @@ class Client:
 
     def batch_observe(self, *nodes: str) -> list[Observation]:
         """Return one consistent cut in caller order."""
-        if not nodes:
-            raise ValueError("expected at least one node")
+        if not nodes or not all(isinstance(n, str) and n for n in nodes):
+            raise ValueError("expected at least one node ID")
         return self._run("epoch_observe", ids=nodes)
 
     def commit_if_fresh(self, observed: Observation, value: str) -> Receipt:

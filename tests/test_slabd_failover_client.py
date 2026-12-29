@@ -3,6 +3,7 @@ import http.client
 import io
 import json
 import socket
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -176,6 +177,93 @@ class FailoverTests(unittest.TestCase):
             Client(streams=[])
         with self.assertRaises(ValueError):
             Client(["http://a.invalid", "file:///invalid"])
+
+    def test_idle_closed_keepalive_reconnects_primary_and_preserves_writes(self):
+        # Simulate slabd IdleTimeout closing an idle HTTP/1.1 keep-alive socket
+        # without Connection: close, both before a call (MSG_PEEK detects FIN
+        # prior to writing any mutation bytes) and simultaneously during a read.
+        queues = {"p.invalid": [], "s.invalid": []}
+        dials = {"p.invalid": 0, "s.invalid": 0}
+
+        def serve_once(server, payload, *, close_after=True, drop_second=False):
+            def worker():
+                try:
+                    req = b""
+                    while b"\r\n\r\n" not in req:
+                        chunk = server.recv(4096)
+                        if not chunk:
+                            return
+                        req += chunk
+                    body = reply(payload)
+                    server.sendall(
+                        f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n".encode()
+                        + body
+                    )
+                    if drop_second:
+                        # Wait for the next reused-keepalive read request to arrive, then drop!
+                        server.recv(4096)
+                finally:
+                    if close_after or drop_second:
+                        server.close()
+            threading.Thread(target=worker, daemon=True).start()
+
+        def enqueue(host, payload, **opts):
+            c_sock, s_sock = socket.socketpair()
+            self.addCleanup(c_sock.close)
+            self.addCleanup(s_sock.close)
+            c_sock.settimeout(2)
+            s_sock.settimeout(2)
+            serve_once(s_sock, payload, **opts)
+            queues[host].append(c_sock)
+
+        def connect(connection):
+            dials[connection.host] += 1
+            connection.sock = queues[connection.host].pop(0)
+
+        # 1) Multi-endpoint client: primary closes keep-alive socket both idle and simultaneously;
+        # client must redial primary rather than falling over to standby and raising NotPrimary.
+        enqueue("p.invalid", info(term=2, lsn=10), close_after=True)
+        enqueue("p.invalid", info(term=2, lsn=10), close_after=False, drop_second=True)
+        enqueue("p.invalid", info(term=2, lsn=10), close_after=True)
+        enqueue("s.invalid", info(term=2, lsn=10, role="standby"), close_after=True)
+
+        with patch.object(http.client.HTTPConnection, "connect", connect):
+            with Client(["http://p.invalid", "http://s.invalid"]) as multi:
+                self.assertEqual(multi.info().role, "primary")
+                # Wait briefly so kernel delivers FIN on conn 1 before call 2
+                queues["p.invalid"][0]  # conn 2 ready
+                while True:
+                    # Spin briefly until conn 1 sees EOF from server.close()
+                    try:
+                        multi._peers[0]._http.sock.setblocking(False)
+                        if multi._peers[0]._http.sock.recv(1, socket.MSG_PEEK) == b"":
+                            multi._peers[0]._http.sock.settimeout(10)
+                            break
+                    except BlockingIOError:
+                        multi._peers[0]._http.sock.settimeout(10)
+                # Call 2 drops dead conn 1 via MSG_PEEK, dials conn 2
+                self.assertEqual(multi.info().role, "primary")
+                # Call 3 hits conn 2 simultaneous close during request, retries on conn 3!
+                self.assertEqual(multi.info().role, "primary")
+            self.assertEqual(dials["s.invalid"], 0)
+            self.assertEqual(dials["p.invalid"], 3)
+
+            # 2) Single-endpoint client: idle keep-alive FIN between observe() and commit_if_fresh()
+            # must drop the already-closed socket before sending mutation bytes and succeed cleanly.
+            enqueue("p.invalid", [observation(term=2, lsn=10)], close_after=True)
+            enqueue("p.invalid", receipt(term=2, lsn=11), close_after=True)
+            with Client("http://p.invalid") as direct:
+                pin = direct.observe("node")
+                while True:
+                    try:
+                        direct._http.sock.setblocking(False)
+                        if direct._http.sock.recv(1, socket.MSG_PEEK) == b"":
+                            direct._http.sock.settimeout(10)
+                            break
+                    except BlockingIOError:
+                        direct._http.sock.settimeout(10)
+                ack = direct.commit_if_fresh(pin, "fresh-after-idle")
+                self.assertEqual(ack.applied_lsn, 11)
 
 
 if __name__ == "__main__":

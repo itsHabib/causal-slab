@@ -179,6 +179,12 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	switch method {
+	case "epoch_info", "epoch_observe", "clock", "state":
+		// Pure read RPCs use POST for JSON-RPC framing; allow net/http to
+		// redial once if an already-pooled keep-alive socket closed idle.
+		req.Header.Set("Idempotency-Key", method)
+	}
 	r, err := c.http.Do(req)
 	if err != nil {
 		return err

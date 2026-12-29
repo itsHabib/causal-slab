@@ -272,6 +272,7 @@ PAGE = r"""<!doctype html>
   <nav aria-label="Showcases">
     <a href="#top" aria-current="page">Swarm &amp; Patterns</a>
     <a href="#v11">v1.1 WAL &amp; SDKs</a>
+    <a href="#v12">v1.2 Replication</a>
     <a href="flight-recorder.html">Flight Recorder</a>
     <a href="workers.html">Two-Worker Cache Replay</a>
   </nav>
@@ -480,7 +481,78 @@ fmt.Println(res.Value) // FAIL</code></pre>
     </div>
     <p class="aside">Reproduce locally: <code>(cd sdk/go &amp;&amp; CGO_ENABLED=0 go build -o ../../slabd ./cmd/slabd)</code> · <code>python3 -B scripts/check_quickstarts.py</code> · <code>python3 -B benchmarks/crash_torture_swarm.py</code>.</p>
   </section>
-  <footer><span>Causal Slab v1.1 · Swarm, WAL &amp; Patterns</span><a href="#top">Back to top ↑</a></footer>
+  <section id="v12" aria-labelledby="v12Title">
+    <div class="eyebrow">05 &nbsp; / &nbsp; v1.2 Streaming WAL Replication &amp; Live-TCP Failover</div>
+    <h2 class="display" id="v12Title">Stream Every Barrier. <em>Fence Every Zombie Primary.</em></h2>
+    <p class="lede">Primary-to-standby <code>CSW1</code> WAL streaming ships group-aligned CRC32C barriers and compacted base checkpoints over HTTP or pipes. Explicit promotion reserves <code>leader_term + 1</code> in a shared durable witness and syncs a <code>TERM_PROMOTE</code> barrier so restarted primaries fail closed into standby while Go and Python multi-endpoint sessions enforce monotonic <code>(history_id, leader_term, applied_lsn)</code> watermarks.</p>
+    <div class="kpis sheet">
+      <div>
+        <strong>0 / 56</strong>
+        <span>Stale or zombie writes</span>
+        <small>32 held pins + 12 stale controls + 12 zombie primaries rejected across 5 terms</small>
+      </div>
+      <div>
+        <strong>3,200 / 3,200</strong>
+        <span>Live-TCP sync commits</span>
+        <small>0 lost commits across 4× SIGKILL failovers (terms 1→5) &amp; 10 disk CRC32C audits</small>
+      </div>
+      <div>
+        <strong>12,872 / 0</strong>
+        <span>Monotonic watermarks</span>
+        <small>0 (leader_term, applied_lsn) regressions across 4 Go + 4 Python live-TCP workers</small>
+      </div>
+      <div>
+        <strong>100% (6 / 9)</strong>
+        <span>Untouched DAG cache reuse</span>
+        <small>6-worker live-TCP edit + primary kill (52.9 ms failover) · only dirty B→GBDT→verdict rebuilt</small>
+      </div>
+    </div>
+    <div class="quickstarts">
+      <div class="sheet codecard">
+        <div class="between"><h3>Python Multi-Endpoint · <code>Client([a, b])</code></h3><span class="badge py">monotone session</span></div>
+        <p class="note">Pins <code>history_id</code> and monotonic <code>(leader_term, applied_lsn)</code> across failovers; late pre-promotion pins fail closed and ambiguous writes never replay.</p>
+        <pre class="codeblock"><code>from causal_slab import Client, StaleObservation
+
+# Pass configured primary + standby roots from sys.argv[1:]
+with Client(endpoints) as c:
+    c.register("source")
+    c.register("build", "source")
+    c.commit_if_fresh(c.observe("build"), "FAIL")
+    old_pin = c.observe("build")
+
+    # After primary SIGKILL + Client(endpoints[1]).promote(2):
+    try:
+        c.commit_if_fresh(old_pin, "PASS")
+    except StaleObservation:
+        print("Fenced pre-failover pin")
+
+    now = c.observe("build")
+    assert (now.leader_term, now.value) == (2, "FAIL")</code></pre>
+      </div>
+      <div class="sheet codecard">
+        <div class="between"><h3>Go Multi-Endpoint · <code>slab.NewMultiClient</code></h3><span class="badge">stdlib only</span></div>
+        <p class="note">Probes candidate authority before mutating, never follows untrusted redirect hints, and blocks shorter logs even at a higher term.</p>
+        <pre class="codeblock"><code>ctx := context.Background()
+// Pass configured primary + standby roots from os.Args[1:]
+c, err := slab.NewMultiClient(endpoints, nil)
+check(err)
+defer c.Close()
+
+_, _ = c.Register(ctx, "source")
+_, _ = c.Register(ctx, "build", "source")
+pin, _ := c.Observe(ctx, "build")
+_, _ = c.CommitIfFresh(ctx, pin, "FAIL")
+oldPin, _ := c.Observe(ctx, "build")
+
+// After primary kill + direct standby Promote(ctx, 2):
+if _, err = c.CommitIfFresh(ctx, oldPin, "PASS"); errors.Is(err, slab.ErrStale) {
+    fmt.Println("Fenced pre-failover pin")
+}</code></pre>
+      </div>
+    </div>
+    <p class="aside">Reproduce live-TCP failover &amp; DAG reuse: <code>python3 -B benchmarks/failover_chaos_swarm.py --tcp --rounds 5 --race</code> · <code>python3 -B benchmarks/failover_chaos_swarm.py --tcp --race</code> · <code>python3 -B examples/python/distributed_experiment_dag/main.py --tcp --race</code>.</p>
+  </section>
+  <footer><span>Causal Slab v1.2 · Swarm, WAL, Replication &amp; Patterns</span><a href="#top">Back to top ↑</a></footer>
 </main>
 <script>@script@</script>
 </body>
