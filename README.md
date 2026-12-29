@@ -1,8 +1,103 @@
 # Causal Slab
 
-**Durable working memory for coding agents.** An agent edits a writer so it reports success after saving **5 of 20 bytes**. Its tests live in another package. Which conclusion just lost its evidence, and which test should run again?
+**Keep slow workers from publishing stale results.** Your service must accept 32-byte uploads. A worker compiles a test for that boundary. Someone accidentally lowers the limit to 31 bytes. A second worker catches the regression, then the old test finishes and overwrites the failure with a pass.
 
-Causal Slab 1.0 follows a changed declaration through its callers to tests and agent claims. It retains failed fixes across restarts. The Flight Recorder lets the next engineer inspect the exact revisions behind a decision.
+Causal Slab gives those workers a shared dependency graph. Register what each result depends on, observe its versions before doing the work, then ask the Go daemon `slabd` to publish the result only if those versions still match. Changing the upload limit invalidates the checks that depend on it. Unrelated checks keep their results.
+
+Python and Go clients use the same protocol. With a [write-ahead log](docs/epoch-wal.md), a restart restores the graph and rejects work from the previous process, even when the inputs happen to look identical. The local Python library also has an optional C11 accelerator.
+
+## Try the same race in Python and Go
+
+From the repository root, build the daemon with Go 1.22 or newer. The Python example needs Python 3.10+. Neither example needs a server running in another terminal.
+
+```sh
+(cd sdk/go && CGO_ENABLED=0 go build -o ../../slabd ./cmd/slabd)
+```
+
+Save either column in the repository root. Each starts a temporary daemon over pipes. The edit happens between the read and the attempted write.
+
+<table>
+<thead><tr><th>Python · guard.py</th><th>Go · guard.go</th></tr></thead>
+<tbody><tr>
+<td valign="top"><pre lang="python">from causal_slab import Client, StaleObservation
+
+with Client.start("./slabd") as c:
+    c.register("limit")
+    c.register("test", "limit")
+
+    old = c.observe("test")
+    c.invalidate("limit")
+
+    try:
+        c.commit_if_fresh(old, "PASS")
+    except StaleObservation:
+        print("Blocked stale PASS")
+    else:
+        raise RuntimeError("stale result accepted")
+
+    current = c.observe("test")
+    c.commit_if_fresh(current, "FAIL")
+    print(c.observe("test").value)</pre></td>
+<td valign="top"><pre lang="go">package main
+
+import (
+    "context"
+    "errors"
+    "fmt"
+    slab "github.com/itsHabib/causal-slab/sdk/go/causalslab"
+)
+
+func check(err error) {
+    if err != nil { panic(err) }
+}
+
+func main() {
+    ctx := context.Background()
+    c, err := slab.Start(ctx, "../../slabd")
+    check(err)
+    defer c.Close()
+    _, err = c.Register(ctx, "limit")
+    check(err)
+    _, err = c.Register(ctx, "test", "limit")
+    check(err)
+
+    old, err := c.Observe(ctx, "test")
+    check(err)
+    _, err = c.Invalidate(ctx, "limit")
+    check(err)
+    _, err = c.CommitIfFresh(ctx, old, "PASS")
+    if !errors.Is(err, slab.ErrStale) {
+        panic(fmt.Sprint("expected stale, got ", err))
+    }
+    fmt.Println("Blocked stale PASS")
+
+    now, err := c.Observe(ctx, "test")
+    check(err)
+    _, err = c.CommitIfFresh(ctx, now, "FAIL")
+    check(err)
+    result, err := c.Observe(ctx, "test")
+    check(err)
+    fmt.Println(result.Value)
+}</pre></td>
+</tr></tbody>
+</table>
+
+```sh
+python3 -B guard.py
+(cd sdk/go && CGO_ENABLED=0 go run ../../guard.go)
+```
+
+Both print `Blocked stale PASS` and then `FAIL`. The verdicts here stand in for actual test runs. After a rejection, recompute from current inputs. Never attach a new observation to the old result. Run both snippets without saving files with `python3 -B scripts/check_quickstarts.py --epochs-only`.
+
+## See what the guard changes
+
+| Run from the checkout | What to watch |
+|---|---|
+| [Go incremental CI](examples/go/incremental_ci_orchestrator) · `(cd examples/go/incremental_ci_orchestrator && CGO_ENABLED=0 go run .)` | Four workers compile and test packages. A real edit invalidates a passing binary. In a local run the rejection took **130 µs** over pipes and the next pass skipped **14 of 16 jobs**. |
+| [Python quote guard](examples/python/live_risk_quote_guard) · `python3 -B examples/python/live_risk_quote_guard/main.py` | Synthetic ticks overtake a slow model and a queued quote. Only quotes for the latest tick enter the simulated book. |
+| [Crash test](docs/epoch-wal.md#reproduce-the-crash-test) · `python3 -B benchmarks/crash_torture_swarm.py` | Four Go and four Python processes make 3,200 decisions across five hard kills. Check stale writes, acknowledged mutations, torn tails and recovery times separately. |
+
+The timing measures one stale commit round trip on a local machine. It excludes compilation, network travel and syncing a successful write. [How to share a daemon, compact its log and handle uncertain writes](docs/epoch-wal.md).
 
 ## Replay a short write
 

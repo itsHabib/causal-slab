@@ -2,6 +2,8 @@
 
 Two agents are working on a failed save. One proves that accepting a short write loses data. The other is cut off from the network and still wants to try that fix. The first agent can record the failure in `slabd`, pass the returned revision vector to the next request, and keep that request off a worker that missed the change. When the link recovers, the two nodes exchange their observations and retain the failed fix.
 
+If workers need to reject stale results at publication, use the [guarded commit API and crash recovery guide](epoch-wal.md). The replicated facts and routing API below can share the same daemon.
+
 ## Try two nodes
 
 From `sdk/go`, build once with Go 1.22 or newer. The static build uses the native Causal Slab journal. Each process needs a **unique, stable ID and its own local file**.

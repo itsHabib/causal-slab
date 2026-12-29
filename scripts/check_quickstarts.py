@@ -16,24 +16,42 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_epochs(root, blocks, env):
+    for (_, body), filename in zip(blocks, ("guard.py", "guard.go")):
+        (root / filename).write_text(html.unescape(body) + "\n", encoding="utf-8")
+    go = root / "sdk/go"
+    env = dict(env, CGO_ENABLED="0")
+    subprocess.run(["go", "build", "-o", "../../slabd", "./cmd/slabd"], cwd=go,
+                   env=env, check=True, timeout=120)
+    for cwd, cmd in [(root, [sys.executable, "-B", "guard.py"]), (go, ["go", "run", "../../guard.go"])]:
+        output = subprocess.check_output(cmd, cwd=cwd, env=env, text=True, timeout=120)
+        if output.splitlines() != ["Blocked stale PASS", "FAIL"]:
+            raise ValueError(f"Unexpected result from {cmd}: {output}")
+    print("Python and Go both blocked the stale pass and published the current failure")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tsc", help="Optional path to a local TypeScript compiler")
+    parser.add_argument("--epochs-only", action="store_true", help="Run just the two slabd guards")
     args = parser.parse_args()
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     blocks = re.findall(r'<pre lang="(\w+)">(.*?)</pre>', readme, re.S)
-    if [name for name, _ in blocks] != ["go", "python", "typescript"]:
+    if [name for name, _ in blocks] != ["python", "go", "go", "python", "typescript"]:
         raise ValueError("Missing SDK column")
     with TemporaryDirectory(prefix="slab-quickstarts-") as tmp:
         root = Path(tmp)
         for package in ("sdk/go", "bindings/node"):
             shutil.copytree(ROOT / package, root / package,
                             ignore=shutil.ignore_patterns("._*", "*.db*", "node_modules"))
-        for (name, body), filename in zip(blocks, ("observe.go", "derive.py", "edit.mts")):
+        env = dict(os.environ, GOPROXY="off", GOTOOLCHAIN="local", PYTHONPATH=str(ROOT))
+        check_epochs(root, blocks[:2], env)
+        if args.epochs_only:
+            return
+        for (name, body), filename in zip(blocks[2:], ("observe.go", "derive.py", "edit.mts")):
             if len(body.splitlines()) != 12:
                 raise ValueError(f"Expected 12 lines of {name}")
             (root / filename).write_text(html.unescape(body) + "\n", encoding="utf-8")
-        env = dict(os.environ, GOPROXY="off", GOTOOLCHAIN="local", PYTHONPATH=str(ROOT))
         if args.tsc:
             subprocess.run([args.tsc, "--noEmit", "--strict", "--target", "ES2022", "--module", "nodenext",
                             "edit.mts"], cwd=root, check=True)
