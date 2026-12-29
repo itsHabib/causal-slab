@@ -1,0 +1,183 @@
+package causalslab_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	slab "github.com/itsHabib/causal-slab/sdk/go/causalslab"
+	"github.com/itsHabib/causal-slab/sdk/go/cluster"
+)
+
+type wire struct {
+	node                  *cluster.Node
+	dropBefore, dropAfter bool
+	calls                 int
+	mu                    sync.Mutex
+}
+
+// Exercise the real HTTP handler without opening a listening socket.
+func (w *wire) RoundTrip(req *http.Request) (*http.Response, error) {
+	defer req.Body.Close()
+	w.mu.Lock()
+	w.calls++
+	before, after := w.dropBefore, w.dropAfter
+	w.dropBefore, w.dropAfter = false, false
+	w.mu.Unlock()
+	if before {
+		return nil, io.EOF
+	}
+	result := httptest.NewRecorder()
+	w.node.ServeHTTP(result, req)
+	if after {
+		return nil, io.ErrUnexpectedEOF
+	}
+	return result.Result(), nil
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func connect(t *testing.T, cfg cluster.Config) (*slab.Client, *wire) {
+	t.Helper()
+	node, err := cluster.NewNode(cfg)
+	must(t, err)
+	w := &wire{node: node}
+	client, err := slab.NewClient("http://node.invalid", w)
+	must(t, err)
+	t.Cleanup(func() { must(t, client.Close()); must(t, w.node.Close()) })
+	return client, w
+}
+
+func TestClientReconnectNeverRebases(t *testing.T) {
+	ctx := context.Background()
+	cfg := cluster.Config{ID: "sdk", WAL: filepath.Join(t.TempDir(), "graph.wal"), Sync: "batch"}
+	cfg.Snapshot = cfg.WAL + ".snap"
+	c, w := connect(t, cfg)
+	for _, id := range []string{"input", "test", "other"} {
+		_, err := c.Register(ctx, id)
+		must(t, err)
+	}
+	old, err := c.Observe(ctx, "test")
+	must(t, err)
+	_, err = c.Link(ctx, "test", "input")
+	must(t, err)
+	if _, err = c.CommitIfFresh(ctx, old, "old"); !errors.Is(err, slab.ErrStale) {
+		t.Fatal(err)
+	}
+	pins, err := c.BatchObserve(ctx, "other", "test", "other")
+	must(t, err)
+	if len(pins) != 3 || pins[1].Inputs["input"] != 1 {
+		t.Fatal(pins)
+	}
+	_, err = c.Invalidate(ctx, "input")
+	must(t, err)
+	if _, err = c.CommitIfFresh(ctx, pins[1], "late"); !errors.Is(err, slab.ErrStale) {
+		t.Fatal(err)
+	}
+	_, err = c.CommitIfFresh(ctx, pins[2], "survives")
+	must(t, err)
+	old, err = c.Observe(ctx, "other")
+	must(t, err)
+	info, err := c.Compact(ctx)
+	must(t, err)
+	must(t, w.node.Close())
+	w.node, err = cluster.NewNode(cfg)
+	must(t, err)
+	w.dropBefore = true
+	calls := w.calls
+	now, err := c.Observe(ctx, "other")
+	must(t, err)
+	if w.calls != calls+2 || now.BootGen != info.BootGen+1 || now.InstanceID == old.InstanceID ||
+		now.Value != "survives" || !now.Fresh || now.CausalEpoch != old.CausalEpoch {
+		t.Fatal(now)
+	}
+	if _, err = c.CommitIfFresh(ctx, old, "replayed"); !errors.Is(err, slab.ErrStale) {
+		t.Fatal(err)
+	}
+	if _, err = c.InvalidateIfFresh(ctx, old); !errors.Is(err, slab.ErrStale) {
+		t.Fatal(err)
+	}
+	w.dropAfter = true
+	calls = w.calls
+	if _, err = c.CommitIfFresh(ctx, now, "durable"); !errors.Is(err, slab.ErrUnknownOutcome) || w.calls != calls+1 {
+		t.Fatal(w.calls, err)
+	}
+	got, err := c.Observe(ctx, "other")
+	must(t, err)
+	if got.Commits != 2 || got.Value != "durable" {
+		t.Fatal(got)
+	}
+	if _, err = c.CommitIfFresh(ctx, now, "retry"); !errors.Is(err, slab.ErrStale) {
+		t.Fatal(err)
+	}
+}
+
+func TestConcurrentGuardAndFailedRead(t *testing.T) {
+	c, _ := connect(t, cluster.Config{ID: "shared"})
+	ctx := context.Background()
+	_, err := c.Register(ctx, "source")
+	must(t, err)
+	_, err = c.Register(ctx, "test", "source")
+	must(t, err)
+	pin, err := c.Observe(ctx, "test")
+	must(t, err)
+	results := make(chan error, 32)
+	for range cap(results) {
+		go func() {
+			_, err := c.CommitIfFresh(ctx, pin, "passed")
+			results <- err
+		}()
+	}
+	wins := 0
+	for range cap(results) {
+		if err := <-results; err == nil {
+			wins++
+		} else if !errors.Is(err, slab.ErrStale) {
+			t.Fatal(err)
+		}
+	}
+	if wins != 1 {
+		t.Fatal(wins)
+	}
+	if _, err := c.BatchObserve(ctx, "source", "missing"); err == nil {
+		t.Fatal("read partial batch")
+	}
+	if _, err := c.BatchObserve(ctx); err == nil {
+		t.Fatal("read empty batch")
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := c.Info(cancelled); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if _, err := slab.NewClient("file:///tmp", nil); err == nil {
+		t.Fatal("invalid URL")
+	}
+}
+
+func TestStreamRejectsIncompleteReplies(t *testing.T) {
+	for _, reply := range []string{"", `{"jsonrpc":"2.0","id":1,"result":[] }`,
+		`{"jsonrpc":"2.0","id":1,"result":[{"id":"wrong"}]}`} {
+		var wire bytes.Buffer
+		c := slab.NewStream(strings.NewReader(reply+"\n"), &wire)
+		if _, err := c.Observe(context.Background(), "target"); err == nil {
+			t.Fatal(reply)
+		}
+		if strings.Count(wire.String(), "\n") != 1 {
+			t.Fatal(wire.String())
+		}
+		must(t, c.Close())
+	}
+}
