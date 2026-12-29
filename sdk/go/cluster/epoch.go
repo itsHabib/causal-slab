@@ -129,7 +129,9 @@ func (g *epochGraph) apply(c change, facts *State) (bool, error) {
 		if len(g.Nodes) >= maxNodes {
 			return false, errGraph
 		}
-		g.Nodes[c.id] = &vertex{Parents: c.parents, Epoch: 1}
+		// A later link in this batch may insert in place. Keep the original
+		// registration immutable until the group has been encoded.
+		g.Nodes[c.id] = &vertex{Parents: slices.Clone(c.parents), Epoch: 1}
 		for _, p := range c.parents {
 			g.children[p] = append(g.children[p], c.id)
 		}

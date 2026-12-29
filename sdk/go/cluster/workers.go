@@ -203,6 +203,9 @@ func (p *workerPool) release(l lease) {
 // vector and floor. Supply complete, frozen prefix hashes only. The longest
 // resident prefix wins; equal matches use the existing consistent hash ring.
 func (n *Node) Route(prefix []string, floor Vector) (Reservation, error) {
+	if err := n.epochs.status(); err != nil {
+		return Reservation{}, err
+	}
 	p := n.pool
 	if len(prefix) > p.pages || !floor.valid() {
 		return Reservation{}, errors.New("cluster: oversized prefix or invalid clock")
@@ -263,6 +266,9 @@ func (n *Node) Route(prefix []string, floor Vector) (Reservation, error) {
 // Complete releases the reservation. Only successful completions populate the
 // bounded worker-local LRU. Requests cannot hit one another's unfinished pages.
 func (n *Node) Complete(ticket string, success bool) error {
+	if err := n.epochs.status(); err != nil {
+		return err
+	}
 	p := n.pool
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -7,9 +7,13 @@ import (
 	"syscall"
 )
 
-func lockEpochFile(f *os.File) error {
+func lockEpochFile(f *os.File, wait bool) error {
+	mode := syscall.LOCK_EX
+	if !wait {
+		mode |= syscall.LOCK_NB
+	}
 	for {
-		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		err := syscall.Flock(int(f.Fd()), mode)
 		if err != syscall.EINTR {
 			return err
 		}

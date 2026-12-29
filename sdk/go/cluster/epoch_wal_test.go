@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 )
 
 func walConfig(t *testing.T) Config {
@@ -248,20 +249,26 @@ func TestEpochWALBatchRecovery(t *testing.T) {
 	}
 }
 
+func breakWAL(t *testing.T, n *Node) {
+	t.Helper()
+	// Reopen the same file read-only. WriteAt must fail.
+	if err := n.epochs.wal.f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(n.epochs.wal.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.epochs.wal.f = f
+}
+
 func TestEpochWALWriteFailurePoisonsUnpublishedGraph(t *testing.T) {
 	c := walConfig(t)
 	n := epochNode(t, c)
 	diamond(t, n)
 	pin := mustRead(t, n, "test")
-	// Reopen the same file read-only. WriteAt must fail.
-	if err := n.epochs.wal.f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Open(c.WAL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	n.epochs.wal.f = f
+	breakWAL(t, n)
+	var err error
 	if _, err = n.epochs.write(change{kind: commit, id: "test", value: "lost"}, &pin, nil); err == nil {
 		t.Fatal("acknowledged failed write")
 	}
@@ -310,4 +317,107 @@ func TestEpochWALDoesNotClobberReplacedFiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A later link may insert before an earlier parent in the very same group.
+// Model the spare capacity of a slice decoded from a JSON registration.
+func TestEpochBatchRegistrationThenLink(t *testing.T) {
+	cfg := walConfig(t)
+	cfg.Sync = "batch"
+	n := epochNode(t, cfg)
+	for _, id := range []string{"a", "b", "c", "d"} {
+		mustWrite(t, n, change{kind: register, id: id}, nil)
+	}
+	parents := make([]string, 3, 4)
+	copy(parents, []string{"b", "c", "d"})
+	group := []*epochWrite{
+		{op: change{kind: register, id: "all", parents: parents}},
+		{op: change{kind: link, id: "all", value: "a"}},
+	}
+	n.epochs.execute(group)
+	for _, req := range group {
+		if req.err != nil {
+			t.Fatal(req.err)
+		}
+	}
+	closeEpochNode(t, n)
+	n = epochNode(t, cfg)
+	got := mustRead(t, n, "all")
+	if !reflect.DeepEqual(got.Inputs, map[string]uint64{"a": 1, "b": 1, "c": 1, "d": 1}) || got.CausalEpoch != 2 {
+		t.Fatal(got)
+	}
+}
+
+func TestEpochFactWriteFailureStopsLegacyReadsAndAcknowledgements(t *testing.T) {
+	c := walConfig(t)
+	n := epochNode(t, c)
+	if _, err := n.Observe("source", "before"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := n.Snapshot(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := n.Route(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	breakWAL(t, n)
+	_, fault := n.Observe("source", "after")
+	var rpc *RPCError
+	if !errors.As(fault, &rpc) || rpc.Code != StorageCode {
+		t.Fatalf("wanted storage failure, got %v", fault)
+	}
+	check := func(label string, err error) {
+		t.Helper()
+		if !errors.Is(err, fault) {
+			t.Errorf("%s returned %v after an uncertain write", label, err)
+		}
+	}
+	_, err = n.Observe("source", "before")
+	check("same-value write", err)
+	_, err = n.Merge(before)
+	check("no-op merge", err)
+	_, err = n.Clock(nil)
+	check("clock", err)
+	_, err = n.Snapshot(nil)
+	check("snapshot", err)
+	_, err = n.snapshotRaw(nil)
+	check("wire snapshot", err)
+	check("flush", n.Flush())
+	_, err = n.Route(nil, nil)
+	check("route", err)
+	check("complete", n.Complete(lease.Ticket, true))
+	closeEpochNode(t, n)
+	recovered, err := epochNode(t, c).Snapshot(nil)
+	if err != nil || !reflect.DeepEqual(before, recovered) {
+		t.Fatalf("recovered %+v, err %v", recovered, err)
+	}
+}
+
+func TestEpochCompactionWaitsForSharedDirectory(t *testing.T) {
+	c := walConfig(t)
+	n := epochNode(t, c)
+	dir, err := os.Open(filepath.Dir(c.Snapshot))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	if err = lockEpochFile(dir, false); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- n.epochs.compact() }()
+	select {
+	case err := <-done:
+		t.Fatalf("compaction failed or bypassed a held directory lock: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	if err = dir.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-done; err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, n, change{kind: register, id: "live"}, nil)
 }

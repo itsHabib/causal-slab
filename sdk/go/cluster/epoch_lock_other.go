@@ -7,6 +7,6 @@ import (
 	"os"
 )
 
-func lockEpochFile(*os.File) error {
+func lockEpochFile(*os.File, bool) error {
 	return errors.New("cluster: epoch WAL needs a platform with exclusive file locking and directory sync")
 }

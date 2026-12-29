@@ -200,7 +200,7 @@ func openWAL(c Config, g *epochGraph) (_ *epochWAL, torn int64, err error) {
 			err = errors.Join(err, w.f.Close())
 		}
 	}()
-	if err = lockEpochFile(w.f); err != nil {
+	if err = lockEpochFile(w.f, false); err != nil {
 		return nil, 0, err
 	}
 	st, err := w.f.Stat()
@@ -389,7 +389,7 @@ func replaceFile(path string, data []byte, locked bool) (*os.File, error) {
 	name := f.Name()
 	defer os.Remove(name)
 	if locked {
-		err = lockEpochFile(f)
+		err = lockEpochFile(f, false)
 	}
 	if err == nil {
 		_, err = f.Write(data)
@@ -427,7 +427,7 @@ func (w *epochWAL) compact(g *epochGraph) error {
 		return err
 	}
 	defer dir.Close()
-	if err = lockEpochFile(dir); err != nil {
+	if err = lockEpochFile(dir, true); err != nil {
 		return err
 	}
 	if err = w.checkSnapshot(); err != nil {

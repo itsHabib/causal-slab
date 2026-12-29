@@ -111,8 +111,8 @@ func (n *Node) cacheStateJSON(s State) error {
 func (n *Node) snapshotRaw(floor Vector) (json.RawMessage, error) {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	if n.closed {
-		return nil, ErrClosed
+	if err := n.epochs.status(); err != nil {
+		return nil, err
 	}
 	if !floor.valid() || !n.state.Clock.Covers(floor) {
 		return nil, ErrBehind
@@ -124,8 +124,8 @@ func (n *Node) snapshotRaw(floor Vector) (json.RawMessage, error) {
 func (n *Node) Clock(floor Vector) (Vector, error) {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	if n.closed {
-		return nil, ErrClosed
+	if err := n.epochs.status(); err != nil {
+		return nil, err
 	}
 	if !floor.valid() || !n.state.Clock.Covers(floor) {
 		return nil, ErrBehind
@@ -178,8 +178,8 @@ func (n *Node) restore() error {
 func (n *Node) Snapshot(floor Vector) (State, error) {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	if n.closed {
-		return State{}, ErrClosed
+	if err := n.epochs.status(); err != nil {
+		return State{}, err
 	}
 	if !floor.valid() || !n.state.Clock.Covers(floor) {
 		return State{}, ErrBehind
@@ -207,8 +207,8 @@ func (n *Node) write(id string, r Record) (Vector, error) {
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.closed {
-		return nil, ErrClosed
+	if err := n.epochs.status(); err != nil {
+		return nil, err
 	}
 	old := n.state.Records[id]
 	if old.RuledOut() && !r.RuledOut() {
@@ -236,8 +236,8 @@ func (n *Node) write(id string, r Record) (Vector, error) {
 func (n *Node) Merge(peer State) (State, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.closed {
-		return State{}, ErrClosed
+	if err := n.epochs.status(); err != nil {
+		return State{}, err
 	}
 	if err := peer.validate(n.state.Cluster); err != nil {
 		return State{}, err
@@ -332,8 +332,8 @@ func (n *Node) persist(next State) error {
 func (n *Node) Flush() error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.closed {
-		return ErrClosed
+	if err := n.epochs.status(); err != nil {
+		return err
 	}
 	return n.flush()
 }

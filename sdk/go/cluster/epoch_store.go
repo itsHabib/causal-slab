@@ -70,6 +70,14 @@ func (s *epochStore) info() EpochInfo {
 		Nodes: len(s.graph.Nodes), RecoveryNS: s.recoveryNS, TruncatedBytes: s.truncated}
 }
 
+// The fact and routing APIs must fail closed too. In particular a retry of
+// an old value cannot be acknowledged while the durable state is uncertain.
+func (s *epochStore) status() error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.fault
+}
+
 func (s *epochStore) observe(ids []string) ([]Observation, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
