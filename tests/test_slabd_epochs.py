@@ -171,6 +171,7 @@ class TransportTests(unittest.TestCase):
             Client("file:///invalid")
 
     def test_http_read_reconnects_after_mid_body_tcp_disconnect(self):
+        import os
         import socket
         import threading
 
@@ -183,30 +184,49 @@ class TransportTests(unittest.TestCase):
             f"Content-Length: {len(valid_body)}\r\n\r\n"
         ).encode()
 
-        srv = socket.socket()
-        srv.bind(("127.0.0.1", 0))
-        srv.listen(2)
-        port = srv.getsockname()[1]
+        # Preserve the full HTTP exchange and mid-body disconnect even when
+        # a runner forbids listening sockets. Only the dial/accept step changes.
+        offline = os.environ.get("ECS_TEST_OFFLINE") == "1"
+        if offline:
+            clients, servers = zip(socket.socketpair(), socket.socketpair())
+            for endpoint in clients + servers:
+                endpoint.settimeout(2)
+                self.addCleanup(endpoint.close)
+            incoming, outgoing = iter(servers), iter(clients)
+            port = 80
+        else:
+            srv = socket.socket()
+            self.addCleanup(srv.close)
+            srv.bind(("127.0.0.1", 0))
+            srv.listen(2)
+            port = srv.getsockname()[1]
 
         def serve():
-            try:
-                c1, _ = srv.accept()
-                c1.recv(4096)
-                c1.sendall(header + valid_body[:15])
-                c1.close()
-                c2, _ = srv.accept()
-                c2.recv(4096)
-                c2.sendall(header + valid_body)
-                c2.close()
-            finally:
-                srv.close()
+            for payload in (valid_body[:15], valid_body):
+                with (next(incoming) if offline else srv.accept()[0]) as connection:
+                    # Consume the request body to avoid resetting the connection
+                    # while the client is still writing it.
+                    with connection.makefile("rb") as request:
+                        size = 0
+                        for line in request:
+                            if line == b"\r\n":
+                                break
+                            if line.lower().startswith(b"content-length:"):
+                                size = int(line.split(b":")[1])
+                        request.read(size)
+                        connection.sendall(header + payload)
 
         t = threading.Thread(target=serve, daemon=True)
         t.start()
         with Client(f"http://127.0.0.1:{port}", timeout=2) as client:
+            if offline:
+                def connect():
+                    client._http.sock = next(outgoing)
+                client._http.connect = connect
             obs = client.observe("test")
             self.assertEqual((obs.id, obs.instance_id, obs.boot_gen), ("test", "inst2", 2))
         t.join(timeout=2)
+        self.assertFalse(t.is_alive())
 
         # Also simulate Python 3.10-3.12 HTTPResponse.read(amt) returning partial bytes with length > 0.
         with Client() as client:

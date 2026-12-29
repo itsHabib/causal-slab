@@ -2,7 +2,7 @@
 
 Two agents are working on a failed save. One proves that accepting a short write loses data. The other is cut off from the network and still wants to try that fix. The first agent can record the failure in `slabd`, pass the returned revision vector to the next request, and keep that request off a worker that missed the change. When the link recovers, the two nodes exchange their observations and retain the failed fix.
 
-If workers need to reject stale results at publication, use the [guarded commit API and crash recovery guide](epoch-wal.md). The replicated facts and routing API below can share the same daemon.
+If workers need to reject stale results at publication, use the [guarded commit API and crash recovery guide](epoch-wal.md). The replicated facts and routing API below can share the same daemon. For a single writer with a hot standby, use [WAL replication and explicit promotion](replication-failover.md) instead of gossip.
 
 ## Try two nodes
 

@@ -90,6 +90,17 @@ python3 -B guard.py
 
 Both print `Blocked stale PASS` and then `FAIL`. The second line reads back the failure that survived the late write. The verdicts here stand in for actual test runs. After a rejection, recompute from current inputs. Never attach a new observation to the old result. Run both snippets without saving files with `python3 -B scripts/check_quickstarts.py --epochs-only`.
 
+## Keep the verdict through failover
+
+A second daemon can mirror the graph and its results. [Try a primary and standby](docs/replication-failover.md) over pipes. Promotion uses a shared durable fence so restarting the old primary cannot restore its authority. Multi-endpoint clients reject a shorter history even when the term advances.
+
+```sh
+python3 -B examples/python/distributed_experiment_dag/main.py
+python3 -B benchmarks/failover_chaos_swarm.py --race
+```
+
+The [six-worker experiment](examples/python/distributed_experiment_dag/) corrects one feature while two results are in flight, kills the primary and compares the repaired decision with a cold rebuild. The second command verifies 3,200 committed results across four promotions using four Go and four Python workers. Both commands start their own daemons.
+
 ## See what the guard changes
 
 | Run from the checkout | What to watch |

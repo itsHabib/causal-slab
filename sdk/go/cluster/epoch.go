@@ -15,12 +15,13 @@ type Receipt = wire.Receipt
 type EpochInfo = wire.EpochInfo
 
 const (
-	maxNodes    = 4096
-	maxInputs   = 32
-	maxValue    = 4096
-	maxCounter  = 1<<53 - 1
-	StaleCode   = wire.StaleCode
-	StorageCode = wire.StorageCode
+	maxNodes       = 4096
+	maxInputs      = 32
+	maxValue       = 4096
+	maxCounter     = 1<<53 - 1
+	StaleCode      = wire.StaleCode
+	StorageCode    = wire.StorageCode
+	NotPrimaryCode = wire.NotPrimaryCode
 )
 
 var (
@@ -40,6 +41,7 @@ type vertex struct {
 
 type epochGraph struct {
 	Boot, Epoch uint64
+	Term        uint64 `json:",omitempty"`
 	Nodes       map[string]*vertex
 	Facts       State
 	children    map[string][]string // derived, never serialized
@@ -47,6 +49,7 @@ type epochGraph struct {
 
 type change struct {
 	kind      byte
+	term      uint64
 	id, value string
 	parents   []string
 }
@@ -70,7 +73,7 @@ func (g *epochGraph) observe(id, instance string) (Observation, error) {
 
 func (g *epochGraph) check(o Observation, instance string) error {
 	current, err := g.observe(o.ID, instance)
-	if err != nil || o.InstanceID != instance || o.BootGen != g.Boot ||
+	if err != nil || o.InstanceID != instance || o.BootGen != g.Boot || o.LeaderTerm != g.Term ||
 		o.CausalEpoch != current.CausalEpoch || o.Inputs == nil || !maps.Equal(o.Inputs, current.Inputs) {
 		return errStale
 	}
@@ -108,6 +111,13 @@ func (g *epochGraph) apply(c change, facts *State) (bool, error) {
 	}
 	v := g.Nodes[c.id]
 	switch c.kind {
+	case termPromote:
+		if c.term != g.Term+1 {
+			return false, errGraph
+		}
+		g.Term = c.term
+		g.Boot++ // one LSN and a new generation, independent of graph mutations
+		return true, nil
 	case boot:
 		g.Boot++
 		return true, nil
@@ -186,7 +196,7 @@ func (g *epochGraph) apply(c change, facts *State) (bool, error) {
 // A snapshot carries forward edges only. Rebuild the reverse index and
 // reject missing endpoints, duplicate edges and cycles before admitting work.
 func (g *epochGraph) restore(cluster string) error {
-	if g.Boot == 0 || g.Boot > maxCounter || g.Epoch > maxCounter || g.sequence() > maxCounter ||
+	if g.Boot == 0 || g.Term > g.Boot || g.Boot > maxCounter || g.Epoch > maxCounter || g.sequence() > maxCounter ||
 		g.Nodes == nil || len(g.Nodes) > maxNodes || g.Facts.validate(cluster) != nil {
 		return errGraph
 	}
@@ -227,6 +237,19 @@ func (n *Node) epochRPC(method string, params json.RawMessage) (any, error) {
 	invalid := &RPCError{Code: -32602, Message: "Invalid params"}
 	s := n.epochs
 	switch method {
+	case "epoch_promote":
+		var p struct {
+			MinTerm uint64 `json:"min_term"`
+		}
+		if decodeJSON(params, &p) != nil || p.MinTerm == 0 {
+			return nil, invalid
+		}
+		return n.Promote(p.MinTerm)
+	case "epoch_sync":
+		if decodeJSON(params, &struct{}{}) != nil {
+			return nil, invalid
+		}
+		return n.SyncReplicas()
 	case "epoch_register":
 		var p struct {
 			ID      string   `json:"id"`
@@ -269,6 +292,9 @@ func (n *Node) epochRPC(method string, params json.RawMessage) (any, error) {
 			return nil, s.fault
 		}
 		if method == "epoch_compact" {
+			if err := s.requirePrimary(); err != nil {
+				return nil, err
+			}
 			if s.wal == nil || s.wal.snapshot == "" {
 				return nil, errors.New("cluster: configure --wal and --snapshot")
 			}
@@ -276,7 +302,7 @@ func (n *Node) epochRPC(method string, params json.RawMessage) (any, error) {
 				return nil, err
 			}
 		}
-		return s.info(), nil
+		return s.liveInfo()
 	case "epoch_observe":
 		var p struct {
 			IDs []string `json:"ids"`

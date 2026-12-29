@@ -27,9 +27,12 @@ const (
 	factState
 	barrier
 	snapshot
-	frameSize   = 41
-	maxSnapshot = 256 << 20
-	maxGroup    = 64
+	termPromote // TERM_PROMOTE, durably advances both leader term and boot generation
+	replicaSegment
+	installSegment // one self-contained checkpoint during standby installation
+	frameSize      = 41
+	maxSnapshot    = 256 << 20
+	maxGroup       = 64
 )
 
 var (
@@ -45,6 +48,27 @@ type epochWAL struct {
 	snapshot   string
 	checkpoint os.FileInfo
 	size       int64
+	replicated bool
+	bounds     []walBound // segment base followed by committed group boundaries
+}
+
+type walBound struct {
+	lsn uint64
+	end int64
+}
+
+func (w *epochWAL) mark(lsn uint64) {
+	if w.replicated {
+		w.bounds = append(w.bounds, walBound{lsn, w.size})
+	}
+}
+
+func (w *epochWAL) header(lsn uint64) []byte {
+	kind := segment
+	if w.replicated {
+		kind = replicaSegment
+	}
+	return w.frame(nil, lsn, kind, []byte(w.identity))
 }
 
 type walFrame struct {
@@ -98,6 +122,8 @@ func readFrame(r io.Reader, limit int) (walFrame, error) {
 // commit payload is the value. Registration uses the rest for parent IDs.
 func (c change) encode() []byte {
 	switch c.kind {
+	case termPromote:
+		return binary.LittleEndian.AppendUint64(nil, c.term)
 	case boot:
 		return nil
 	case factState:
@@ -114,6 +140,12 @@ func (f walFrame) decode() (change, error) {
 	c := change{kind: f.kind}
 	b := f.data
 	switch f.kind {
+	case termPromote:
+		if len(b) != 8 {
+			return c, errWAL
+		}
+		c.term = binary.LittleEndian.Uint64(b)
+		return c, nil
 	case boot:
 		if len(b) != 0 {
 			return c, errWAL
@@ -165,6 +197,14 @@ func (w *epochWAL) appendGroup(last uint64, ops []change) error {
 		data = w.frame(data, first+uint64(i), op.kind, op.encode())
 	}
 	data = w.frame(data, last, barrier, []byte{byte(len(ops))})
+	if err := w.appendBytes(data); err != nil {
+		return err
+	}
+	w.mark(last)
+	return nil
+}
+
+func (w *epochWAL) appendBytes(data []byte) error {
 	if _, err := w.f.WriteAt(data, w.size); err != nil {
 		return err
 	}
@@ -172,12 +212,12 @@ func (w *epochWAL) appendGroup(last uint64, ops []change) error {
 	return w.f.Sync()
 }
 
-func openWAL(c Config, g *epochGraph) (_ *epochWAL, torn int64, err error) {
+func openWAL(c Config, g *epochGraph, history [16]byte) (_ *epochWAL, torn int64, err error) {
 	path, err := filepath.Abs(c.WAL)
 	if err != nil {
 		return nil, 0, err
 	}
-	w := &epochWAL{path: path, identity: c.ID + "\x00" + c.Cluster}
+	w := &epochWAL{path: path, identity: c.ID + "\x00" + c.Cluster, replicated: c.Role != ""}
 	if c.Snapshot != "" {
 		w.snapshot, err = filepath.Abs(c.Snapshot)
 		if err != nil {
@@ -212,17 +252,29 @@ func openWAL(c Config, g *epochGraph) (_ *epochWAL, torn int64, err error) {
 		return nil, 0, err
 	}
 	if st.Size() == 0 {
-		if _, err = rand.Read(w.history[:]); err != nil {
-			return nil, 0, err
+		w.history = history
+		if history == ([16]byte{}) {
+			if _, err = rand.Read(w.history[:]); err != nil {
+				return nil, 0, err
+			}
 		}
 		if err = w.loadSnapshot(g); err != nil {
 			return nil, 0, err
 		}
-		header := w.frame(nil, 0, segment, []byte(w.identity))
+		if w.checkpoint != nil {
+			return nil, 0, errWAL
+		}
+		header := w.header(0)
 		if _, err = w.f.WriteAt(header, 0); err != nil {
 			return nil, 0, err
 		}
 		w.size = int64(len(header))
+		w.mark(0)
+		if w.replicated {
+			if err = w.f.Sync(); err != nil {
+				return nil, 0, err
+			}
+		}
 		// The first boot sync will also flush the new segment header.
 		if err = syncParent(path); err != nil {
 			return nil, 0, err
@@ -231,7 +283,10 @@ func openWAL(c Config, g *epochGraph) (_ *epochWAL, torn int64, err error) {
 	}
 	r := bufio.NewReaderSize(w.f, 64<<10)
 	header, err := readFrame(r, 257)
-	if err != nil || header.kind != segment || string(header.data) != w.identity {
+	if err != nil || string(header.data) != w.identity ||
+		(!w.replicated && header.kind != segment) ||
+		(w.replicated && header.kind != replicaSegment && header.kind != installSegment) ||
+		(history != ([16]byte{}) && history != header.history) {
 		return nil, 0, errWAL
 	}
 	w.history = header.history
@@ -239,6 +294,21 @@ func openWAL(c Config, g *epochGraph) (_ *epochWAL, torn int64, err error) {
 	if err = w.loadSnapshot(g); err != nil {
 		return nil, 0, err
 	}
+	if header.kind == installSegment {
+		// Recovery can see either the old pair or the complete embedded base.
+		// Refinish the two normal checkpoint renames before serving.
+		base, e := readFrame(r, maxSnapshot)
+		if e != nil || w.size+int64(frameSize+len(base.data)) != st.Size() ||
+			base.seq != header.seq || w.decodeCheckpoint(base, g) != nil {
+			return nil, 0, errWAL
+		}
+		w.size = st.Size()
+		if err = w.compact(g); err != nil {
+			return nil, 0, err
+		}
+		return w, 0, nil
+	}
+	w.mark(header.seq)
 	if err = w.replay(r, g, header.seq); err != nil {
 		return nil, 0, err
 	}
@@ -290,12 +360,20 @@ func (w *epochWAL) loadSnapshot(g *epochGraph) error {
 	if err != nil || frame.kind != snapshot || frame.history != w.history || int64(frameSize+len(frame.data)) != st.Size() {
 		return errWAL
 	}
+	if err := w.decodeCheckpoint(frame, g); err != nil {
+		return err
+	}
+	w.checkpoint = st
+	return nil
+}
+
+func (w *epochWAL) decodeCheckpoint(frame walFrame, g *epochGraph) error {
 	var snap epochGraph
-	if decodeJSON(frame.data, &snap) != nil || snap.sequence() != frame.seq || snap.restore(g.Facts.Cluster) != nil {
+	if frame.kind != snapshot || frame.history != w.history || decodeJSON(frame.data, &snap) != nil || snap.sequence() != frame.seq || snap.restore(g.Facts.Cluster) != nil ||
+		w.replicated != (snap.Term > 0) {
 		return errWAL
 	}
 	*g = snap
-	w.checkpoint = st
 	return nil
 }
 
@@ -335,7 +413,8 @@ func (w *epochWAL) replay(r io.Reader, g *epochGraph, base uint64) error {
 			return errWAL
 		}
 		if f.kind != barrier {
-			if len(pending) >= maxGroup || f.seq != seq+uint64(len(pending))+1 {
+			if (!w.replicated && f.kind == termPromote) || (w.replicated && seq == 0 && len(pending) == 0 && f.kind != termPromote) ||
+				len(pending) >= maxGroup || f.seq != seq+uint64(len(pending))+1 {
 				return errWAL
 			}
 			op, err := f.decode()
@@ -362,6 +441,7 @@ func (w *epochWAL) replay(r io.Reader, g *epochGraph, base uint64) error {
 			}
 		}
 		seq, w.size = f.seq, offset
+		w.mark(seq)
 		pending = pending[:0]
 	}
 	if seq != g.sequence() {
@@ -440,12 +520,14 @@ func (w *epochWAL) compact(g *epochGraph) error {
 	if err != nil {
 		return err
 	}
-	header := w.frame(nil, g.sequence(), segment, []byte(w.identity))
+	header := w.header(g.sequence())
 	next, err := replaceFile(w.path, header, true)
 	if err != nil {
 		return err
 	}
 	old := w.f
 	w.f, w.size = next, int64(len(header))
+	w.bounds = nil
+	w.mark(g.sequence())
 	return old.Close()
 }

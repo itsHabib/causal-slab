@@ -1,6 +1,6 @@
 // Package causalslab publishes results only if the inputs observed by a
 // worker still match the authority in slabd. A Client is safe for concurrent
-// use. All nodes participating in a decision must use the same authority.
+// use. All nodes in a decision must belong to the same history.
 package causalslab
 
 import (
@@ -26,12 +26,13 @@ var (
 	// ErrStale means no mutation occurred. Discard the result and recompute.
 	ErrStale = errors.New("causalslab: stale observation")
 	// ErrUnknownOutcome means a write may already be durable. Inspect the
-	// target before deciding what to do. The client never resends a write.
+	// target before deciding what to do. Never replay an ambiguous mutation.
 	ErrUnknownOutcome = errors.New("causalslab: write outcome unknown")
 )
 
 type Client struct {
 	rpc       *wire.Client
+	replicas  *replicaSet
 	reconnect bool
 	close     func() error
 	once      sync.Once
@@ -52,7 +53,13 @@ func NewClient(root string, transport http.RoundTripper) (*Client, error) {
 // It is safe to close a client more than once.
 func (c *Client) Close() error {
 	c.once.Do(func() {
-		c.rpc.CloseIdleConnections()
+		if c.replicas != nil {
+			for _, peer := range c.replicas.peers {
+				peer.rpc.CloseIdleConnections()
+			}
+		} else {
+			c.rpc.CloseIdleConnections()
+		}
 		if c.close != nil {
 			c.closeErr = c.close()
 		}
@@ -60,8 +67,7 @@ func (c *Client) Close() error {
 	return c.closeErr
 }
 
-func (c *Client) call(ctx context.Context, method string, params, out any) error {
-	read := method == "epoch_observe" || method == "epoch_info"
+func (c *Client) exchange(ctx context.Context, method string, params, out any, read bool) error {
 	for attempt := 0; ; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -72,6 +78,16 @@ func (c *Client) call(ctx context.Context, method string, params, out any) error
 		}
 		var fault *wire.RPCError
 		if errors.As(err, &fault) {
+			if fault.Code == wire.NotPrimaryCode {
+				if fault.Message == "" {
+					// A malformed error must not authorize replay.
+					if !read {
+						return ErrUnknownOutcome
+					}
+					return errors.New("causalslab: malformed NOT_PRIMARY reply")
+				}
+				return &NotPrimaryError{LeaderHint: fault.LeaderHint}
+			}
 			if fault.Code == wire.StaleCode {
 				return ErrStale
 			}
@@ -100,13 +116,60 @@ func (c *Client) call(ctx context.Context, method string, params, out any) error
 	}
 }
 
+// Check the whole reply before advancing a session watermark. In particular
+// one batch must describe a single boot and a single replicated cut.
+func (c *Client) request(ctx context.Context, method string, params, out any, read bool) (position, error) {
+	if err := c.exchange(ctx, method, params, out, read); err != nil {
+		return position{}, err
+	}
+	var p position
+	switch r := out.(type) {
+	case *Info:
+		p = position{r.HistoryID, r.LeaderTerm, r.AppliedLSN, r.Role}
+		empty := read && r.Role == "standby" && r.HistoryID != "" && r.LeaderTerm == 0 &&
+			r.AppliedLSN == 0 && r.ServerInstanceEpoch == 0 && r.Nodes == 0
+		if r.InstanceID == "" || r.BootGen == 0 && !empty || r.Nodes < 0 || r.RecoveryNS < 0 || r.TruncatedBytes < 0 {
+			if !read {
+				return position{}, ErrUnknownOutcome
+			}
+			return position{}, errors.New("causalslab: invalid epoch info")
+		}
+	case *Receipt:
+		if r.ServerInstanceEpoch == 0 || r.CausalEpoch == 0 {
+			return position{}, ErrUnknownOutcome
+		}
+		p = position{r.HistoryID, r.LeaderTerm, r.AppliedLSN, r.Role}
+	case *[]Observation:
+		ids := params.(batchRequest).IDs
+		if len(*r) != len(ids) {
+			return position{}, errors.New("causalslab: incomplete observation batch")
+		}
+		first := (*r)[0]
+		p = position{first.HistoryID, first.LeaderTerm, first.AppliedLSN, first.Role}
+		for i, o := range *r {
+			if o.ID != ids[i] || o.InstanceID == "" || o.BootGen == 0 || o.CausalEpoch == 0 || o.Inputs == nil ||
+				o.InstanceID != first.InstanceID || o.BootGen != first.BootGen ||
+				p != (position{o.HistoryID, o.LeaderTerm, o.AppliedLSN, o.Role}) {
+				return position{}, errors.New("causalslab: invalid observation batch")
+			}
+		}
+	}
+	return p, nil
+}
+
+func (c *Client) call(ctx context.Context, method string, params, out any) error {
+	read := method == "epoch_observe" || method == "epoch_info"
+	if c.replicas != nil {
+		return c.replicas.call(ctx, method, params, out, read)
+	}
+	_, err := c.request(ctx, method, params, out, read)
+	return err
+}
+
 func (c *Client) write(ctx context.Context, method string, params any) (Receipt, error) {
 	var r Receipt
 	if err := c.call(ctx, method, params, &r); err != nil {
 		return Receipt{}, err
-	}
-	if r.ServerInstanceEpoch == 0 || r.CausalEpoch == 0 {
-		return Receipt{}, ErrUnknownOutcome
 	}
 	return r, nil
 }
@@ -122,6 +185,10 @@ func (c *Client) Link(ctx context.Context, id, parent string) (Receipt, error) {
 	return c.write(ctx, "epoch_link", map[string]string{"id": id, "parent": parent})
 }
 
+type batchRequest struct {
+	IDs []string `json:"ids"`
+}
+
 // BatchObserve reads a consistent cut in caller order, including duplicates.
 // Inputs is a detached map of direct parent epochs. Fresh says whether Value
 // is the most recent successful result and still applies.
@@ -130,17 +197,8 @@ func (c *Client) BatchObserve(ctx context.Context, ids ...string) ([]Observation
 		return nil, errors.New("causalslab: expected at least one ID")
 	}
 	var result []Observation
-	if err := c.call(ctx, "epoch_observe", map[string][]string{"ids": ids}, &result); err != nil {
+	if err := c.call(ctx, "epoch_observe", batchRequest{ids}, &result); err != nil {
 		return nil, err
-	}
-	if len(result) != len(ids) {
-		return nil, errors.New("causalslab: incomplete observation batch")
-	}
-	for i, o := range result {
-		if o.ID != ids[i] || o.InstanceID == "" || o.BootGen == 0 || o.CausalEpoch == 0 || o.Inputs == nil ||
-			o.InstanceID != result[0].InstanceID || o.BootGen != result[0].BootGen {
-			return nil, errors.New("causalslab: invalid observation batch")
-		}
 	}
 	return result, nil
 }
@@ -181,11 +239,10 @@ func (c *Client) InvalidateIfFresh(ctx context.Context, o Observation) (Receipt,
 // Info returns the boot fence, graph frontier and measured recovery duration.
 func (c *Client) Info(ctx context.Context) (Info, error) {
 	var info Info
-	err := c.call(ctx, "epoch_info", nil, &info)
-	if err == nil && (info.InstanceID == "" || info.BootGen == 0) {
-		err = errors.New("causalslab: invalid epoch info")
+	if err := c.call(ctx, "epoch_info", nil, &info); err != nil {
+		return Info{}, err
 	}
-	return info, err
+	return info, nil
 }
 
 // Compact publishes a checkpoint and rotates the WAL on a configured daemon.
@@ -193,9 +250,6 @@ func (c *Client) Compact(ctx context.Context) (Info, error) {
 	var info Info
 	if err := c.call(ctx, "epoch_compact", nil, &info); err != nil {
 		return Info{}, err
-	}
-	if info.InstanceID == "" || info.BootGen == 0 {
-		return Info{}, ErrUnknownOutcome
 	}
 	return info, nil
 }

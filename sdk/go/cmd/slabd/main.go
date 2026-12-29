@@ -22,12 +22,14 @@ import (
 )
 
 type config struct {
-	node     cluster.Config
-	listen   string
-	stdio    bool
-	clients  map[string]*cluster.Client
-	interval time.Duration
-	timeout  time.Duration
+	node      cluster.Config
+	listen    string
+	stdio     bool
+	replicaIn string
+	replicas  string
+	clients   map[string]*cluster.Client
+	interval  time.Duration
+	timeout   time.Duration
 }
 
 func parseArgs(args []string, output io.Writer, transport http.RoundTripper) (config, error) {
@@ -35,7 +37,7 @@ func parseArgs(args []string, output io.Writer, transport http.RoundTripper) (co
 	var peers string
 	fs := flag.NewFlagSet("slabd", flag.ContinueOnError)
 	fs.SetOutput(output)
-	fs.StringVar(&c.listen, "listen", "127.0.0.1:8796", "trusted HTTP address (host:port)")
+	fs.StringVar(&c.listen, "listen", "127.0.0.1:8796", "trusted HTTP address (host:port or unix:/path)")
 	fs.StringVar(&c.node.ID, "id", "", "unique stable writer ID (default: listen address)")
 	fs.StringVar(&c.node.Cluster, "cluster", "default", "replication group")
 	fs.StringVar(&peers, "peers", "", "comma-separated host:port or id=http://host:port peers")
@@ -43,6 +45,12 @@ func parseArgs(args []string, output io.Writer, transport http.RoundTripper) (co
 	fs.StringVar(&c.node.WAL, "wal", "", "dedicated CRC32C epoch and fact log")
 	fs.StringVar(&c.node.Snapshot, "snapshot", "", "atomic checkpoint file for epoch_compact (requires --wal)")
 	fs.StringVar(&c.node.Sync, "sync", "always", "WAL sync policy: always or batch")
+	fs.StringVar(&c.node.Role, "role", "", "primary or standby (default: standalone)")
+	fs.StringVar(&c.node.Fence, "fence", "", "shared durable term and confirmed LSN file")
+	fs.StringVar(&c.node.Replication, "replication", "", "sync-standby (default), quorum, or async")
+	fs.StringVar(&c.replicas, "replicas", "", "comma-separated HTTP(S) roots, unix:///path or pipe:readFD:writeFD")
+	fs.StringVar(&c.replicaIn, "replica-in", "", "serve a dedicated inbound replication stream on readFD:writeFD")
+	fs.DurationVar(&c.node.ReplicaTimeout, "replica-timeout", 5*time.Second, "deadline per standby")
 	fs.BoolVar(&c.stdio, "stdio", false, "serve newline-delimited JSON-RPC on stdin/stdout instead of TCP")
 	fs.IntVar(&c.node.SlotsPerWorker, "slots", 4, "concurrent reservations per worker")
 	fs.IntVar(&c.node.CachePages, "cache-pages", 4096, "estimated resident 64-token blocks per worker")
@@ -63,7 +71,11 @@ func parseArgs(args []string, output io.Writer, transport http.RoundTripper) (co
 		c.node.Sync != "batch" && c.node.Sync != "always" {
 		return c, errors.New("use --wal with optional --snapshot and --sync=always|batch, or --journal")
 	}
-	if _, _, err := net.SplitHostPort(c.listen); err != nil {
+	if c.replicaIn != "" && c.node.Role == "" || c.node.ReplicaTimeout <= 0 ||
+		(c.node.Role != "" && (c.node.ID == "" || peers != "")) {
+		return c, errors.New("replication requires an explicit --id, --role and no --peers")
+	}
+	if _, _, err := net.SplitHostPort(c.listen); err != nil && !strings.HasPrefix(c.listen, "unix:/") {
 		return c, err
 	}
 	if c.node.ID == "" {
@@ -187,18 +199,46 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
+	if err = c.destinations(nil); err != nil {
+		return err
+	}
+	var in, out *os.File
+	if c.replicaIn != "" {
+		in, out, err = pipeEnds(c.replicaIn)
+		if err != nil {
+			return err
+		}
+	}
 	node, err := cluster.NewNode(c.node)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, node.Close()) }()
+	streamCtx, stopStream := context.WithCancel(context.Background())
+	defer stopStream()
+	if in != nil {
+		go func() {
+			defer in.Close()
+			defer out.Close()
+			if err := node.ServeReplication(in, out); err != nil {
+				log.Printf("inbound replica stream: %v", err)
+			}
+		}()
+	}
+	if len(c.node.Replicas) > 0 {
+		go c.stream(streamCtx, node)
+	}
 	if c.stdio {
 		return node.ServeJSON(struct {
 			io.Reader
 			io.Writer
 		}{os.Stdin, os.Stdout})
 	}
-	ln, err := net.Listen("tcp", c.listen)
+	network, address := "tcp", c.listen
+	if path, ok := strings.CutPrefix(address, "unix:"); ok {
+		network, address = "unix", path
+	}
+	ln, err := net.Listen(network, address)
 	if err != nil {
 		return err
 	}

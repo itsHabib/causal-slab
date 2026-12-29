@@ -17,18 +17,24 @@ type Config struct {
 	ID             string
 	Cluster        string // default "default"
 	Peers          []string
-	Journal        string        // optional, one dedicated file per node
-	WAL            string        // optional, local durable epochs and replicated facts
-	Snapshot       string        // optional atomic checkpoint for WAL compaction
-	Sync           string        // "always" (default) or "batch"
-	SlotsPerWorker int           // default 4
-	CachePages     int           // per worker, default 4096
-	LeaseTTL       time.Duration // default 30s
+	Journal        string           // optional, one dedicated file per node
+	WAL            string           // optional, local durable epochs and replicated facts
+	Snapshot       string           // optional atomic checkpoint for WAL compaction
+	Sync           string           // "always" (default) or "batch"
+	Role           string           // initial role: primary, standby, or "" for standalone
+	Fence          string           // shared, durable term and acknowledgement record
+	Replicas       []FrameTransport // destinations when this member is primary
+	Replication    string           // async, sync-standby (all), or quorum
+	ReplicaTimeout time.Duration    // timeout per replica exchange
+	SlotsPerWorker int              // default 4
+	CachePages     int              // per worker, default 4096
+	LeaseTTL       time.Duration    // default 30s
 }
 
 // Node combines a multiwriter causal store and a local cache-affinity router.
 // Share a node across goroutines. A router owns its reservations and cache
-// estimates locally; only revisioned facts and falsifications replicate.
+// estimates locally. Gossip exchanges facts and falsifications. A primary
+// also streams the epoch graph and guarded results to its standbys.
 type Node struct {
 	id        string
 	mu        sync.RWMutex
@@ -42,10 +48,14 @@ type Node struct {
 
 // Envelope binds an exchange or checkpoint to the node that made it.
 type Envelope struct {
-	Node  string `json:"node"`
-	Boot  string `json:"boot,omitempty"` // cache generation, never restored
-	Ready bool   `json:"ready"`          // local inference worker is accepting requests
-	State State  `json:"state"`
+	Node       string `json:"node"`
+	Boot       string `json:"boot,omitempty"` // cache generation, never restored
+	Ready      bool   `json:"ready"`          // local inference worker is accepting requests
+	State      State  `json:"state"`
+	Role       string `json:"role,omitempty"`
+	LeaderTerm uint64 `json:"leader_term,omitempty"`
+	AppliedLSN uint64 `json:"applied_lsn,omitempty"`
+	HistoryID  string `json:"history_id,omitempty"`
 }
 
 const stateKey = "cluster:state"
@@ -201,6 +211,9 @@ func (n *Node) RuleOut(id, description, trace string) (Vector, error) {
 }
 
 func (n *Node) write(id string, r Record) (Vector, error) {
+	if err := n.epochs.writable(); err != nil {
+		return nil, err
+	}
 	if !r.valid(id) {
 		return nil, errors.New("cluster: invalid record ID, content or failure trace")
 	}
@@ -233,6 +246,9 @@ func (n *Node) write(id string, r Record) (Vector, error) {
 // Merge joins a cumulative peer snapshot atomically. Out-of-order deliveries
 // and retries do not add journal revisions. It returns the merged state.
 func (n *Node) Merge(peer State) (State, error) {
+	if err := n.epochs.writable(); err != nil {
+		return State{}, err
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if err := n.epochs.status(); err != nil {

@@ -36,6 +36,13 @@ def check_epochs(root, blocks, env):
                                "The restored edges still invalidate the test"]:
         raise ValueError(f"Unexpected recovery result: {output}")
     print("The saved verdict and edges survived a restart and the old observation expired")
+    guide = (ROOT / "docs/replication-failover.md").read_text(encoding="utf-8")
+    promotion, = re.findall(r"```python\n(.*?)```", guide, re.S)
+    output = subprocess.check_output([sys.executable, "-B", "-c", promotion], cwd=root, env=env,
+                                     text=True, timeout=60)
+    if output.splitlines() != ["Old observation rejected", "1 2 FAIL"]:
+        raise ValueError(f"Unexpected promotion result: {output}")
+    print("The standby preserved FAIL and fenced the old worker after promotion")
 
 
 def main():

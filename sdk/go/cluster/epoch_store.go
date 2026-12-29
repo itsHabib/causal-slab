@@ -1,8 +1,6 @@
 package cluster
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -18,6 +16,8 @@ type epochStore struct {
 	recoveryNS, truncated int64
 	wal                   *epochWAL
 	fault                 error
+	repl                  *replication
+	pending               bool // local group awaiting durable replica acknowledgements
 
 	batch   bool
 	queueMu sync.Mutex
@@ -43,17 +43,23 @@ func openEpochs(c Config, initial State) (*epochStore, error) {
 		c.Sync != "" && c.Sync != "always" && c.Sync != "batch" {
 		return nil, errors.New("cluster: use --wal with optional --snapshot and --sync=always|batch, or --journal")
 	}
-	var nonce [16]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
+	instance, err := newInstance()
+	if err != nil {
 		return nil, err
 	}
 	s := &epochStore{
 		graph:    epochGraph{Nodes: make(map[string]*vertex), children: make(map[string][]string), Facts: initial},
-		instance: hex.EncodeToString(nonce[:]), batch: c.WAL != "" && c.Sync == "batch",
+		instance: instance, batch: c.WAL != "" && c.Sync == "batch",
+	}
+	if c.Role != "" || c.Fence != "" || c.Replication != "" || len(c.Replicas) > 0 {
+		if err := s.openReplica(c); err != nil {
+			return nil, err
+		}
+		s.recoveryNS = time.Since(start).Nanoseconds()
+		return s, nil
 	}
 	if c.WAL != "" {
-		var err error
-		s.wal, s.truncated, err = openWAL(c, &s.graph)
+		s.wal, s.truncated, err = openWAL(c, &s.graph, [16]byte{})
 		if err != nil {
 			return nil, err
 		}
@@ -75,14 +81,21 @@ func (s *epochStore) info() EpochInfo {
 func (s *epochStore) status() error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if s.pending {
+		return errPending
+	}
 	return s.fault
 }
 
 func (s *epochStore) observe(ids []string) ([]Observation, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.fault != nil {
-		return nil, s.fault
+	info, err := s.liveInfo()
+	if err != nil {
+		return nil, err
+	}
+	if s.pending {
+		return nil, errPending
 	}
 	out := make([]Observation, len(ids))
 	for i, id := range ids {
@@ -90,6 +103,7 @@ func (s *epochStore) observe(ids []string) ([]Observation, error) {
 		if err != nil {
 			return nil, err
 		}
+		o.LeaderTerm, o.AppliedLSN, o.HistoryID, o.Role = info.LeaderTerm, info.AppliedLSN, info.HistoryID, info.Role
 		out[i] = o
 	}
 	if len(ids) > 1 {
@@ -139,6 +153,18 @@ func (s *epochStore) write(op change, guard *Observation, facts *State) (Receipt
 }
 
 func (s *epochStore) execute(group []*epochWrite) {
+	if s.repl == nil {
+		s.executeLocal(group)
+		return
+	}
+	if err := s.executeReplicated(group); err != nil {
+		for _, req := range group {
+			req.receipt, req.err = Receipt{}, err
+		}
+	}
+}
+
+func (s *epochStore) executeLocal(group []*epochWrite) {
 	var ops []change
 	for _, req := range group {
 		if s.fault != nil {
@@ -146,6 +172,11 @@ func (s *epochStore) execute(group []*epochWrite) {
 			continue
 		}
 		if req.guard != nil {
+			if s.repl != nil && (req.guard.HistoryID != s.repl.history || req.guard.Role != "primary" ||
+				req.guard.AppliedLSN == 0 || req.guard.AppliedLSN > s.graph.sequence()) {
+				req.err = errStale
+				continue
+			}
 			if req.err = s.graph.check(*req.guard, s.instance); req.err != nil {
 				continue
 			}
@@ -159,13 +190,18 @@ func (s *epochStore) execute(group []*epochWrite) {
 			ops = append(ops, req.op)
 		}
 		req.receipt.ServerInstanceEpoch = s.graph.Epoch
+		if s.repl != nil {
+			req.receipt.Role = "primary"
+			req.receipt.HistoryID = s.repl.history
+			req.receipt.LeaderTerm = s.graph.Term
+		}
 		if v := s.graph.Nodes[req.op.id]; v != nil {
 			req.receipt.CausalEpoch = v.Epoch
 		}
 	}
 	if len(ops) > 0 {
 		if err := s.wal.appendGroup(s.graph.sequence(), ops); err != nil {
-			s.fault = &RPCError{Code: StorageCode, Message: err.Error()}
+			s.stop(err)
 			for _, req := range group {
 				req.receipt, req.err = Receipt{}, s.fault
 			}
@@ -173,12 +209,25 @@ func (s *epochStore) execute(group []*epochWrite) {
 	}
 }
 
+func (s *epochStore) stop(err error) error {
+	s.fault = &RPCError{Code: StorageCode, Message: err.Error()}
+	return s.fault
+}
+
 func (s *epochStore) compact() error {
-	if err := s.wal.compact(&s.graph); err != nil {
-		s.fault = &RPCError{Code: StorageCode, Message: err.Error()}
-		return s.fault
+	compact := func(f fenceRecord) error {
+		if s.repl != nil && !s.owns(f) {
+			return notPrimary(f.Leader)
+		}
+		if err := s.wal.compact(&s.graph); err != nil {
+			return s.stop(err)
+		}
+		return nil
 	}
-	return nil
+	if s.repl != nil {
+		return s.repl.locked(false, compact)
+	}
+	return compact(fenceRecord{})
 }
 
 func (s *epochStore) close() error {

@@ -83,7 +83,7 @@ An observation has `id`, `instance_id`, `boot_gen`, `causal_epoch`, `inputs`, `c
 
 A graph holds up to 4,096 nodes with up to 32 direct inputs each. IDs use the cluster's accepted syntax and at most 128 UTF-8 bytes. Results are at most 4,096 UTF-8 bytes. Keep each observation batch within the 8 MiB wire limit. Separate batches can see different versions, so read all inputs for one decision together.
 
-The original `observe`, `rule_out` and `gossip` methods keep their original meanings. With `--wal`, the replicated state and vector also survive restart. A change to a winning record invalidates a matching registered input and its dependents. Graphs and conditional results stay local to their authority. Cache estimates and routing leases start cold. The older `--journal` supports the fact journal and recorder and cannot be combined with `--wal`. Without `--wal` the epoch graph is in memory.
+The original `observe`, `rule_out` and `gossip` methods keep their original meanings. With `--wal`, the replicated state and vector also survive restart. A change to a winning record invalidates a matching registered input and its dependents. With ordinary gossip, graphs and conditional results stay local to their authority. To mirror them, use the separate [primary and standby mode](replication-failover.md). Cache estimates and routing leases start cold. The older `--journal` supports the fact journal and recorder and cannot be combined with `--wal`. Without `--wal` the epoch graph is in memory.
 
 ## What is on disk
 

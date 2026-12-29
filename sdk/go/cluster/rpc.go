@@ -93,6 +93,35 @@ func (n *Node) rawEnvelope(s json.RawMessage) rawEnvelope {
 	return rawEnvelope{Node: n.id, Boot: n.pool.boot, Ready: n.pool.members[n.id].online, State: s}
 }
 
+// In replica mode sample the fact cache and the applied position under the
+// same locks used by Exchange. Standbys cannot accept routing reservations.
+func (n *Node) replicaRead(method string, floor Vector) (any, error) {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	s := n.epochs
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	info, err := s.liveInfo()
+	if err != nil {
+		return nil, err
+	}
+	if s.pending {
+		return nil, errPending
+	}
+	if !floor.valid() || !n.state.Clock.Covers(floor) {
+		return nil, ErrBehind
+	}
+	out := map[string]any{"node": n.id, "role": info.Role, "history_id": info.HistoryID,
+		"leader_term": info.LeaderTerm, "applied_lsn": info.AppliedLSN}
+	if method == "clock" {
+		out["clock"] = n.state.Clock
+	} else {
+		raw := n.rawEnvelope(n.stateJSON)
+		out["state"], out["boot"], out["ready"] = raw.State, raw.Boot, raw.Ready && info.Role == "primary"
+	}
+	return out, nil
+}
+
 func (n *Node) dispatch(method string, params json.RawMessage) (any, error) {
 	invalid := &RPCError{Code: -32602, Message: "Invalid params"}
 	if len(params) == 0 {
@@ -100,6 +129,12 @@ func (n *Node) dispatch(method string, params json.RawMessage) (any, error) {
 	}
 	if params[0] != '{' {
 		return nil, invalid
+	}
+	switch method {
+	case "observe", "rule_out", "gossip", "route", "complete", "worker_down", "worker_up":
+		if err := n.epochs.writable(); err != nil {
+			return nil, err
+		}
 	}
 	switch method {
 	case "observe":
@@ -123,24 +158,22 @@ func (n *Node) dispatch(method string, params json.RawMessage) (any, error) {
 		}
 		clock, err := n.RuleOut(p.ID, p.Description, p.FalsifyingTrace)
 		return map[string]Vector{"clock": clock}, err
-	case "clock":
+	case "clock", "state":
 		var p struct {
 			Floor Vector `json:"min_clock"`
 		}
 		if decodeJSON(params, &p) != nil {
 			return nil, invalid
 		}
-		clock, err := n.Clock(p.Floor)
-		if err != nil {
-			return nil, err
+		if n.epochs.repl != nil {
+			return n.replicaRead(method, p.Floor)
 		}
-		return map[string]any{"node": n.id, "clock": clock}, nil
-	case "state":
-		var p struct {
-			Floor Vector `json:"min_clock"`
-		}
-		if decodeJSON(params, &p) != nil {
-			return nil, invalid
+		if method == "clock" {
+			clock, err := n.Clock(p.Floor)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"node": n.id, "clock": clock}, nil
 		}
 		raw, err := n.snapshotRaw(p.Floor)
 		if err != nil {
@@ -216,6 +249,9 @@ func (n *Node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	switch {
+	case r.URL.Path == "/replicate" && n.epochs.repl != nil:
+		n.serveFrames(w, r)
+		return
 	case r.URL.Path != "/rpc":
 		http.NotFound(w, r)
 		return

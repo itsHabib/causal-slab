@@ -103,7 +103,7 @@ def crc32c(data):
     return remainder ^ 0xffffffff
 
 
-def transactions(wal):
+def transactions(wal, *, segment=SEGMENT):
     data = wal.read_bytes()
     cursor = 0
     history = None
@@ -118,7 +118,7 @@ def transactions(wal):
         require(magic == b"CSW1" and size ^ inverse == 0xffffffff and len(payload) == size, "bad frame")
         require(crc32c(header + payload) == checksum, "CRC32C mismatch")
         if history is None:
-            require(kind == SEGMENT, "missing segment")
+            require(kind == segment, "missing segment")
             history, seq = identity, number
             continue
         require(identity == history, "mixed log identities")

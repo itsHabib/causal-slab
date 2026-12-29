@@ -117,12 +117,18 @@ func (p *workerPool) close() {
 // behind this node's clock is excluded immediately, even if it has a hit.
 // For the local worker the committed clock is always authoritative.
 func (n *Node) ReportWorker(id string, clock Vector) error {
+	if err := n.epochs.writable(); err != nil {
+		return err
+	}
 	return n.pool.report(id, true, clock, 0, "")
 }
 
 // MarkDown evicts a failed worker and abandons its outstanding reservations.
 // The next Route needs no network round-trip or hash-ring rebuild.
 func (n *Node) MarkDown(id string) error {
+	if err := n.epochs.writable(); err != nil {
+		return err
+	}
 	return n.pool.report(id, false, nil, 0, "")
 }
 
@@ -200,8 +206,8 @@ func (n *Node) Route(prefix []string, floor Vector) (Reservation, error) {
 	// fact transition and the update of the legacy JSON cache.
 	n.epochs.mu.RLock()
 	defer n.epochs.mu.RUnlock()
-	if n.epochs.fault != nil {
-		return Reservation{}, n.epochs.fault
+	if err := n.epochs.requirePrimary(); err != nil {
+		return Reservation{}, err
 	}
 	local := n.epochs.graph.Facts.Clock
 	p := n.pool
@@ -267,7 +273,7 @@ func (n *Node) Route(prefix []string, floor Vector) (Reservation, error) {
 // Complete releases the reservation. Only successful completions populate the
 // bounded worker-local LRU. Requests cannot hit one another's unfinished pages.
 func (n *Node) Complete(ticket string, success bool) error {
-	if err := n.epochs.status(); err != nil {
+	if err := n.epochs.writable(); err != nil {
 		return err
 	}
 	p := n.pool

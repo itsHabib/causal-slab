@@ -22,8 +22,9 @@ var ErrRequestTooLarge = errors.New("cluster: request too large")
 
 // RPCError carries a JSON-RPC 2.0 error. Application errors use -320xx.
 type RPCError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Code       int    `json:"code"`
+	Message    string `json:"message"`
+	LeaderHint string `json:"leader_hint,omitempty"`
 }
 
 func (e *RPCError) Error() string { return e.Message }
@@ -62,6 +63,10 @@ type Observation struct {
 	Commits     uint64            `json:"commits"`
 	Fresh       bool              `json:"fresh"`
 	Value       string            `json:"value"`
+	LeaderTerm  uint64            `json:"leader_term,omitempty"`
+	AppliedLSN  uint64            `json:"applied_lsn,omitempty"`
+	HistoryID   string            `json:"history_id,omitempty"`
+	Role        string            `json:"role,omitempty"`
 }
 
 // Receipt identifies one serialized change. A repeated registration or link
@@ -69,6 +74,10 @@ type Observation struct {
 type Receipt struct {
 	ServerInstanceEpoch uint64 `json:"server_instance_epoch"`
 	CausalEpoch         uint64 `json:"causal_epoch"`
+	LeaderTerm          uint64 `json:"leader_term,omitempty"`
+	AppliedLSN          uint64 `json:"applied_lsn,omitempty"`
+	HistoryID           string `json:"history_id,omitempty"`
+	Role                string `json:"role,omitempty"`
 }
 
 type EpochInfo struct {
@@ -78,11 +87,31 @@ type EpochInfo struct {
 	Nodes               int    `json:"nodes"`
 	RecoveryNS          int64  `json:"recovery_ns"`
 	TruncatedBytes      int64  `json:"truncated_bytes"`
+	LeaderTerm          uint64 `json:"leader_term,omitempty"`
+	AppliedLSN          uint64 `json:"applied_lsn,omitempty"`
+	HistoryID           string `json:"history_id,omitempty"`
+	Role                string `json:"role,omitempty"`
+	LeaderHint          string `json:"leader_hint,omitempty"`
+}
+
+// Standalone replies retain the original shape. Even an empty standby
+// advertises a concrete applied position before its first transfer.
+func (info EpochInfo) MarshalJSON() ([]byte, error) {
+	type plain EpochInfo
+	if info.Role != "" {
+		return json.Marshal(struct {
+			plain
+			LeaderTerm uint64 `json:"leader_term"`
+			AppliedLSN uint64 `json:"applied_lsn"`
+		}{plain(info), info.LeaderTerm, info.AppliedLSN})
+	}
+	return json.Marshal(plain(info))
 }
 
 const (
-	StaleCode   = -32004
-	StorageCode = -32005
+	StaleCode      = -32004
+	StorageCode    = -32005
+	NotPrimaryCode = -32006
 )
 
 // Client sends JSON-RPC requests to a slabd endpoint through the supplied
