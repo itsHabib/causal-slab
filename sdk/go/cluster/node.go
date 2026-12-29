@@ -94,7 +94,6 @@ func NewNode(c Config) (*Node, error) {
 		}
 		return nil, err
 	}
-	n.pool.advance(n.state.Clock)
 	return n, nil
 }
 
@@ -269,7 +268,6 @@ func (n *Node) commit(next State) error {
 	}
 	n.state = next
 	n.stateJSON = rawState
-	n.pool.advance(next.Clock)
 	return nil
 }
 

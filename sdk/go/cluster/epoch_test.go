@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -164,5 +165,46 @@ func TestEpochFactAndGossipInvalidate(t *testing.T) {
 	}
 	if got := mustRead(t, n, "test"); got.CausalEpoch != pin.CausalEpoch+3 {
 		t.Fatal(got)
+	}
+}
+
+// Pause after a changed fact is visible to graph readers, before the legacy
+// state cache is refreshed. A router must already exclude a lagging peer.
+func TestEpochRoutingUsesPublishedFactClock(t *testing.T) {
+	n := epochNode(t, Config{ID: "local", Peers: []string{"peer"}})
+	if err := n.MarkDown("local"); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.ReportWorker("peer", Vector{}); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, n, change{kind: register, id: "source"}, nil)
+	before := mustRead(t, n, "source")
+	peer := epochNode(t, Config{ID: "writer"})
+	if _, err := peer.Observe("source", "new"); err != nil {
+		t.Fatal(err)
+	}
+	next, err := peer.Snapshot(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = n.epochs.write(change{kind: factState, value: string(raw)}, nil, &next); err != nil {
+		t.Fatal(err)
+	}
+	if mustRead(t, n, "source").CausalEpoch != before.CausalEpoch+1 {
+		t.Fatal("fact change not published")
+	}
+	if lease, err := n.Route(nil, nil); !errors.Is(err, ErrNoWorker) {
+		t.Fatalf("admitted behind the published clock: %+v, err %v", lease, err)
+	}
+	if err := n.ReportWorker("peer", next.Clock); err != nil {
+		t.Fatal(err)
+	}
+	if lease, err := n.Route(nil, nil); err != nil || lease.Worker != "peer" {
+		t.Fatalf("current peer not eligible: %+v, err %v", lease, err)
 	}
 }

@@ -107,13 +107,6 @@ func newWorkerPool(c Config) (*workerPool, error) {
 	}, nil
 }
 
-func (p *workerPool) advance(v Vector) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	// Node publishes immutable snapshots. No disk or peer I/O occurs here.
-	p.members[p.local].clock = v
-}
-
 func (p *workerPool) close() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -203,9 +196,14 @@ func (p *workerPool) release(l lease) {
 // vector and floor. Supply complete, frozen prefix hashes only. The longest
 // resident prefix wins; equal matches use the existing consistent hash ring.
 func (n *Node) Route(prefix []string, floor Vector) (Reservation, error) {
-	if err := n.epochs.status(); err != nil {
-		return Reservation{}, err
+	// Admit against the same clock as the graph, even between the durable
+	// fact transition and the update of the legacy JSON cache.
+	n.epochs.mu.RLock()
+	defer n.epochs.mu.RUnlock()
+	if n.epochs.fault != nil {
+		return Reservation{}, n.epochs.fault
 	}
+	local := n.epochs.graph.Facts.Clock
 	p := n.pool
 	if len(prefix) > p.pages || !floor.valid() {
 		return Reservation{}, errors.New("cluster: oversized prefix or invalid clock")
@@ -221,13 +219,16 @@ func (n *Node) Route(prefix []string, floor Vector) (Reservation, error) {
 			p.release(l)
 		}
 	}
-	local := p.members[p.local].clock
 	best := -1
 	loads := make(map[string]int, len(p.members))
 	for id, w := range p.members {
 		loads[id] = p.slots
+		clock := w.clock
+		if id == p.local {
+			clock = local
+		}
 		if !w.online || w.load >= p.slots || w.pending+len(prefix) > p.pages ||
-			!w.clock.Covers(local) || !w.clock.Covers(floor) {
+			!clock.Covers(local) || !clock.Covers(floor) {
 			continue
 		}
 		hits := 0
