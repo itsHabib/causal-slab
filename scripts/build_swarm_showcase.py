@@ -271,6 +271,7 @@ PAGE = r"""<!doctype html>
   <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M3 10l15-7 15 7-15 7zm0 8 15 7 15-7M3 26l15 7 15-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>Causal Slab</div>
   <nav aria-label="Showcases">
     <a href="#top" aria-current="page">Swarm &amp; Patterns</a>
+    <a href="#v11">v1.1 WAL &amp; SDKs</a>
     <a href="flight-recorder.html">Flight Recorder</a>
     <a href="workers.html">Two-Worker Cache Replay</a>
   </nav>
@@ -407,7 +408,79 @@ PAGE = r"""<!doctype html>
       <div id="fit" role="status"></div>
     </div>
   </section>
-  <footer><span>Causal Slab · Swarm &amp; Patterns</span><a href="#top">Back to top ↑</a></footer>
+  <section id="v11" aria-labelledby="v11Title">
+    <div class="eyebrow">04 &nbsp; / &nbsp; v1.1 Crash-Durable WAL &amp; Guarded SDKs</div>
+    <h2 class="display" id="v11Title">Survive Hard Kills. <em>Fence Every Restart.</em></h2>
+    <p class="lede">With <code>--wal</code> and optional <code>--snapshot</code>, <code>slabd</code> frames mutations in CRC32C barriers, truncates torn tails on startup, and advances <code>boot_gen</code> + <code>instance_id</code> so pre-crash worker observations never overwrite post-restart state.</p>
+    <div class="kpis sheet">
+      <div>
+        <strong>0</strong>
+        <span>Stale commits accepted</span>
+        <small>534 stale rejected (40 boot-fenced) across 3,200 decisions</small>
+      </div>
+      <div>
+        <strong>4.27 ms</strong>
+        <span>Worst WAL recovery</span>
+        <small>5× SIGKILL + 1–37 B torn tails &amp; 3 atomic compactions (3.80 ms always)</small>
+      </div>
+      <div>
+        <strong>123 µs</strong>
+        <span>Go SDK stale rejection</span>
+        <small>122.6 µs pipe / 112.9 µs live-TCP round trip · 14 / 16 CI jobs reused</small>
+      </div>
+      <div>
+        <strong>3,317 / 0</strong>
+        <span>Acked mutations / lost acks</span>
+        <small>4 Go + 4 Python workers · independent CRC32C WAL witness</small>
+      </div>
+    </div>
+    <div class="quickstarts">
+      <div class="sheet codecard">
+        <div class="between"><h3>Python SDK · <code>causal_slab.Client</code></h3><span class="badge py">stdlib only</span></div>
+        <p class="note">Starts a private <code>slabd --stdio</code> process (or pass a daemon URL for shared TCP) and rejects a late <code>PASS</code> after <code>limit</code> changes.</p>
+        <pre class="codeblock"><code>from causal_slab import Client, StaleObservation
+
+with Client.start("./slabd") as c:
+    c.register("limit")
+    c.register("test", "limit")
+
+    old = c.observe("test")
+    c.invalidate("limit")
+    now = c.observe("test")
+    c.commit_if_fresh(now, "FAIL")
+
+    try:
+        c.commit_if_fresh(old, "PASS")
+    except StaleObservation:
+        print("Blocked stale PASS")
+
+    print(c.observe("test").value)  # FAIL</code></pre>
+      </div>
+      <div class="sheet codecard">
+        <div class="between"><h3>Go SDK · <code>sdk/go/causalslab</code></h3><span class="badge">stdlib only</span></div>
+        <p class="note">Zero external modules. Reads reconnect on transport loss; writes never resend and return <code>ErrUnknownOutcome</code> if a reply drops.</p>
+        <pre class="codeblock"><code>ctx := context.Background()
+c, err := slab.Start(ctx, "../../slabd")
+check(err)
+defer c.Close()
+_, _ = c.Register(ctx, "limit")
+_, _ = c.Register(ctx, "test", "limit")
+
+old, _ := c.Observe(ctx, "test")
+_, _ = c.Invalidate(ctx, "limit")
+now, _ := c.Observe(ctx, "test")
+_, _ = c.CommitIfFresh(ctx, now, "FAIL")
+
+if _, err = c.CommitIfFresh(ctx, old, "PASS"); errors.Is(err, slab.ErrStale) {
+    fmt.Println("Blocked stale PASS")
+}
+res, _ := c.Observe(ctx, "test")
+fmt.Println(res.Value) // FAIL</code></pre>
+      </div>
+    </div>
+    <p class="aside">Reproduce locally: <code>(cd sdk/go &amp;&amp; CGO_ENABLED=0 go build -o ../../slabd ./cmd/slabd)</code> · <code>python3 -B scripts/check_quickstarts.py</code> · <code>python3 -B benchmarks/crash_torture_swarm.py</code>.</p>
+  </section>
+  <footer><span>Causal Slab v1.1 · Swarm, WAL &amp; Patterns</span><a href="#top">Back to top ↑</a></footer>
 </main>
 <script>@script@</script>
 </body>
@@ -554,6 +627,11 @@ i.danger {background: var(--red); border-color: var(--red); border-radius: 50%}
 #signals button[aria-pressed=true]::before {content: "✓"; color: white; background: var(--pine); border-color: var(--pine)}
 #fit {margin-top: 15px; padding: 19px; background: var(--ink); color: white; border-radius: 11px; font-size: 18px}
 #fit span {margin-right: 14px; color: #b8ddcf; font-size: 15px}
+code {font-family: var(--mono); font-size: .92em}
+.quickstarts {display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; margin-top: 14px}
+.codecard {display: grid; gap: 10px; align-content: start}
+.codeblock {margin: 0; padding: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; font: 13px/1.5 var(--mono); color: var(--ink); overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch}
+.aside code {background: var(--sheet); border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; overflow-wrap: anywhere}
 footer {min-height: 92px; font-size: 14px; color: var(--muted)}
 @media(max-width: 1100px) {
   .workspace {grid-template-columns: minmax(0,1fr)}
@@ -568,7 +646,7 @@ footer {min-height: 92px; font-size: 14px; color: var(--muted)}
 @media(max-width: 940px) {
   .mast {gap: 8px; padding: 14px 0 10px}
   nav {order: 3; width: 100%}
-  #lanes {grid-template-columns: 1fr}
+  #lanes, .quickstarts {grid-template-columns: minmax(0,1fr)}
   #tradeoffs {grid-template-columns: 1fr; gap: 15px}
 }
 @media(max-width: 760px) {
@@ -603,7 +681,7 @@ footer {min-height: 92px; font-size: 14px; color: var(--muted)}
   .lede {font-size: 16px; margin-bottom: 18px}
   nav {display: grid; grid-template-columns: 1fr 1fr; gap: 2px}
   nav a {justify-content: center; padding: 6px 4px; border: 1px solid var(--line); font-size: 14px}
-  nav a:last-child {grid-column: 1/-1}
+  nav a:last-child:nth-child(odd) {grid-column: 1/-1}
   .kpis, #signals, .tabs {grid-template-columns: minmax(0,1fr); gap: 8px}
   .kpis div {padding: 4px 0; gap: 0}
   .kpis div + div, .kpis div:nth-child(3) {border-left: 0; border-top: 1px solid var(--line); padding-top: 12px}
