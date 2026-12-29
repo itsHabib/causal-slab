@@ -1,0 +1,140 @@
+"""Exercise the Python client and quote guard against the real stdio daemon."""
+from contextlib import ExitStack
+import io
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import Mock
+
+from benchmarks.crash_torture_swarm import Oracle, Process, transactions
+from causal_slab import Client, RPCError, StaleObservation, UnknownOutcome
+from examples.python.live_risk_quote_guard.main import build_daemon, stream
+
+
+@unittest.skipUnless(shutil.which("go"), "slabd requires Go")
+class DaemonTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.binary = str(build_daemon(Path(tmp.name)))
+
+    def test_snapshot_and_boot_fence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = (self.binary, "--wal", str(Path(tmp) / "data.wal"),
+                    "--snapshot", str(Path(tmp) / "data.snap"), "--sync", "batch")
+            with Client.start(*args) as client:
+                client.register("source")
+                client.register("target")
+                client.link("target", "source")
+                source, target = client.batch_observe("source", "target")
+                with self.assertRaises(TypeError):
+                    target.inputs["source"] = 2
+                client.invalidate("source")
+                with self.assertRaises(StaleObservation):
+                    client.commit_if_fresh(target, "old")
+                with self.assertRaises(StaleObservation):
+                    client.invalidate_if_fresh(source)
+                client.commit_if_fresh(client.observe("target"), "new ✓")
+                pinned = client.observe("target")
+                checkpoint = client.compact()
+                client.register("leaf", "target")
+                with self.assertRaises(RPCError):
+                    client.link("source", "leaf")
+            with Client.start(*args) as client:
+                info = client.info()
+                self.assertEqual(info.boot_gen, checkpoint.boot_gen + 1)
+                self.assertNotEqual(info.instance_id, checkpoint.instance_id)
+                self.assertEqual(info.server_instance_epoch, checkpoint.server_instance_epoch + 1)
+                with self.assertRaises(StaleObservation):
+                    client.commit_if_fresh(pinned, "from old process")
+                latest, child = client.batch_observe("target", "leaf")
+                self.assertEqual((latest.value, latest.commits, latest.fresh), ("new ✓", 1, True))
+                self.assertEqual(latest.causal_epoch, pinned.causal_epoch)
+                self.assertEqual(child.inputs, {"target": pinned.causal_epoch})
+                client.invalidate("source")
+                self.assertEqual(client.observe("leaf").causal_epoch, child.causal_epoch + 1)
+                self.assertFalse(client.observe("target").fresh)
+
+    def test_crash_witness_detects_lost_ack_and_damaged_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            wal = Path(tmp) / "test.wal"
+            server = Process(stack, self.binary, "--stdio", "--wal", wal)
+            oracle = Oracle([{"id": "sensor", "requires": []}])
+            oracle.start(server.call("epoch_info"))
+            before = wal.read_bytes()
+            oracle.register(server)
+            oracle.verify(server, wal)
+            # A complete, valid shorter prefix still loses the registration.
+            copy = Path(tmp) / "copy.wal"
+            copy.write_bytes(before)
+            with self.assertRaisesRegex(AssertionError, "missing, repeated"):
+                oracle.verify(server, copy)
+            damaged = bytearray(wal.read_bytes())
+            damaged[-1] ^= 1
+            copy.write_bytes(damaged)
+            with self.assertRaisesRegex(AssertionError, "CRC32C mismatch"):
+                transactions(copy)
+            server.finish()
+
+    def test_live_risk_quote_guard(self):
+        with Client.start(self.binary) as client:
+            book = stream(client)
+            latest = 0
+            published = []
+            rejected = []
+            for action, tick in book.events:
+                if action == "tick":
+                    self.assertEqual(tick, latest + 1)
+                    latest = tick
+                elif action == "published":
+                    self.assertEqual(tick, latest, "a late quote reached the book")
+                    published.append(tick)
+                else:
+                    self.assertLess(tick, latest)
+                    rejected.append((action, tick))
+            self.assertEqual(published, list(range(3, 37, 3)))
+            self.assertEqual(rejected, [(kind, i + offset) for i in range(1, 37, 3)
+                                        for kind, offset in (("model rejected", 0), ("quote rejected", 1))])
+            quote = client.observe("quote")
+            self.assertEqual(quote.commits, len(published))
+            self.assertEqual(json.loads(quote.value), [36, 10033, 10037])
+            self.assertEqual(book.live.tick, latest)
+            with self.assertRaises(StaleObservation):
+                client.commit_if_fresh(book.live.guard, "duplicate")
+            book.update(37, 10033, 10037, 1, 1)
+            self.assertIsNone(book.live)
+            self.assertFalse(client.observe("quote").fresh)
+
+
+class TransportTests(unittest.TestCase):
+    def test_read_reconnects_but_lost_writes_are_not_retried(self):
+        with Client() as client:
+            conn = client._http = Mock()
+            pin = dict(id="a", instance_id="generation", boot_gen=1, causal_epoch=1, inputs={},
+                       commits=0, fresh=False, value="")
+            ok = Mock(status=200)
+            ok.read.return_value = json.dumps(dict(id=1, jsonrpc="2.0", result=[pin])).encode()
+            conn.getresponse.side_effect = [ConnectionResetError(), ok, ConnectionResetError()]
+            observed = client.observe("a")
+            self.assertEqual(observed.to_wire(), pin)
+            self.assertEqual(conn.request.call_count, 2)
+            with self.assertRaises(UnknownOutcome):
+                client.commit_if_fresh(observed, "item")
+            self.assertEqual(conn.request.call_count, 3)
+
+    def test_stream_errors_fail_closed(self):
+        for line in (b"", b"{}\n", b'{"id":1,"jsonrpc":"2.0","result":[]}\n'):
+            output = io.BytesIO()
+            with Client(streams=(io.BytesIO(line), output)) as client:
+                with self.assertRaises((ValueError, EOFError)):
+                    client.observe("source")
+            self.assertEqual(len(output.getvalue().splitlines()), 1)
+        with self.assertRaises(ValueError):
+            Client("file:///invalid")
+
+
+if __name__ == "__main__":
+    unittest.main()
