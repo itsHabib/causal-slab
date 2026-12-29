@@ -170,6 +170,76 @@ class TransportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Client("file:///invalid")
 
+    def test_http_read_reconnects_after_mid_body_tcp_disconnect(self):
+        import socket
+        import threading
+
+        valid_body = json.dumps({"jsonrpc": "2.0", "id": 1, "result": [{
+            "id": "test", "instance_id": "inst2", "boot_gen": 2, "causal_epoch": 1,
+            "inputs": {}, "commits": 0, "fresh": False, "value": "",
+        }]}).encode()
+        header = (
+            f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+            f"Content-Length: {len(valid_body)}\r\n\r\n"
+        ).encode()
+
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(2)
+        port = srv.getsockname()[1]
+
+        def serve():
+            try:
+                c1, _ = srv.accept()
+                c1.recv(4096)
+                c1.sendall(header + valid_body[:15])
+                c1.close()
+                c2, _ = srv.accept()
+                c2.recv(4096)
+                c2.sendall(header + valid_body)
+                c2.close()
+            finally:
+                srv.close()
+
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        with Client(f"http://127.0.0.1:{port}", timeout=2) as client:
+            obs = client.observe("test")
+            self.assertEqual((obs.id, obs.instance_id, obs.boot_gen), ("test", "inst2", 2))
+        t.join(timeout=2)
+
+        # Also simulate Python 3.10-3.12 HTTPResponse.read(amt) returning partial bytes with length > 0.
+        with Client() as client:
+            conn = client._http = Mock()
+            partial = Mock(status=200, length=42)
+            partial.read.return_value = valid_body[:15]
+            full = Mock(status=200, length=0)
+            full.read.return_value = valid_body
+            conn.getresponse.side_effect = [partial, full]
+            obs = client.observe("test")
+            self.assertEqual((obs.id, obs.boot_gen), ("test", 2))
+            self.assertEqual(conn.request.call_count, 2)
+
+    def test_compact_invalid_reply_and_interrupted_stream_poisoning(self):
+        with Client(streams=(io.BytesIO(b'{"jsonrpc":"2.0","id":1,"result":{}}\n'), io.BytesIO())) as client:
+            with self.assertRaises(UnknownOutcome):
+                client.compact()
+        with Client(streams=(io.BytesIO(b'{"jsonrpc":"2.0","id":1,"result":{}}\n'), io.BytesIO())) as client:
+            with self.assertRaises(ValueError):
+                client.info()
+
+        class InterruptAfterWrite:
+            def readline(self, _limit=-1):
+                raise KeyboardInterrupt("simulated caller interrupt")
+
+        output = io.BytesIO()
+        with Client(streams=(InterruptAfterWrite(), output)) as client:
+            with self.assertRaises(KeyboardInterrupt):
+                client.observe("source")
+            with self.assertRaisesRegex(RuntimeError, "unusable"):
+                client.observe("source")
+        self.assertEqual(len(output.getvalue().splitlines()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

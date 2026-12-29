@@ -18,6 +18,8 @@ import (
 
 const MaxBytes = 8 << 20
 
+var ErrRequestTooLarge = errors.New("cluster: request too large")
+
 // RPCError carries a JSON-RPC 2.0 error. Application errors use -320xx.
 type RPCError struct {
 	Code    int    `json:"code"`
@@ -141,7 +143,7 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 		return err
 	}
 	if len(body) > MaxBytes {
-		return errors.New("cluster: request too large")
+		return ErrRequestTooLarge
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {

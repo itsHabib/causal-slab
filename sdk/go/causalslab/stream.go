@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"sync"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 // Start runs a private slabd --stdio process. The context bounds its
 // lifetime. For a shared daemon use NewClient with its HTTP endpoint.
 func Start(ctx context.Context, executable string, args ...string) (*Client, error) {
-	cmd := exec.CommandContext(ctx, executable, append(args, "--stdio")...)
+	cmd := exec.CommandContext(ctx, executable, append(slices.Clip(args), "--stdio")...)
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdoutPipe()
 	if err != nil {

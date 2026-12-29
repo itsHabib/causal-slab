@@ -67,6 +67,14 @@ class Info:
     recovery_ns: int
     truncated_bytes: int
 
+    def __post_init__(self):
+        if (not self.instance_id or type(self.boot_gen) is not int or self.boot_gen < 1
+                or type(self.server_instance_epoch) is not int or self.server_instance_epoch < 0
+                or type(self.nodes) is not int or self.nodes < 0
+                or type(self.recovery_ns) is not int or self.recovery_ns < 0
+                or type(self.truncated_bytes) is not int or self.truncated_bytes < 0):
+            raise ValueError("invalid epoch info")
+
 
 class Client:
     """Share one HTTP connection across calls. Use as a context manager.
@@ -145,13 +153,17 @@ class Client:
     def _exchange(self, body: bytes) -> bytes:
         if self._streams:
             reader, writer = self._streams
-            if writer.write(body + b"\n") != len(body) + 1:
-                raise OSError("short write to slabd")
-            writer.flush()
-            data = reader.readline(_LIMIT + 2)
-            if len(data) > _LIMIT + 1 or not data.endswith(b"\n"):
-                raise EOFError("incomplete slabd reply")
-            return data[:-1]
+            try:
+                if writer.write(body + b"\n") != len(body) + 1:
+                    raise OSError("short write to slabd")
+                writer.flush()
+                data = reader.readline(_LIMIT + 2)
+                if len(data) > _LIMIT + 1 or not data.endswith(b"\n"):
+                    raise EOFError("incomplete slabd reply")
+                return data[:-1]
+            except BaseException as exc:
+                self._stream_error = exc
+                raise
         self._http.request("POST", "/rpc", body, {"Content-Type": "application/json"})
         reply = self._http.getresponse()
         if reply.status != 200:
@@ -161,6 +173,10 @@ class Client:
         if len(data) > _LIMIT:
             self._http.close()
             raise ValueError("oversized slabd reply")
+        rem = getattr(reply, "length", None)
+        if type(rem) is int and rem > 0:
+            self._http.close()
+            raise EOFError("incomplete slabd reply")
         return data
 
     def _call(self, method: str, **params):
@@ -210,7 +226,8 @@ class Client:
         raw = self._call(method, **params)
         try:
             receipt = Receipt(**raw)
-            if receipt.server_instance_epoch < 1 or receipt.causal_epoch < 1:
+            if (type(receipt.server_instance_epoch) is not int or type(receipt.causal_epoch) is not int
+                    or receipt.server_instance_epoch < 1 or receipt.causal_epoch < 1):
                 raise ValueError("invalid receipt")
             return receipt
         except (TypeError, ValueError) as exc:
@@ -247,7 +264,15 @@ class Client:
         return self._write("epoch_invalidate", observation=observed.to_wire())
 
     def info(self) -> Info:
-        return Info(**self._call("epoch_info"))
+        raw = self._call("epoch_info")
+        try:
+            return Info(**raw)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("invalid epoch info") from exc
 
     def compact(self) -> Info:
-        return Info(**self._call("epoch_compact"))
+        raw = self._call("epoch_compact")
+        try:
+            return Info(**raw)
+        except (TypeError, ValueError) as exc:
+            raise UnknownOutcome("epoch_compact") from exc

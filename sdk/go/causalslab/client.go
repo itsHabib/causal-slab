@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
@@ -78,11 +79,17 @@ func (c *Client) call(ctx context.Context, method string, params, out any) error
 				return err
 			}
 		}
+		if errors.Is(err, wire.ErrRequestTooLarge) {
+			return err
+		}
 		if !read {
 			return fmt.Errorf("%w: %w", ErrUnknownOutcome, err)
 		}
-		var netErr *url.Error
-		if !c.reconnect || attempt == 4 || !errors.As(err, &netErr) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		var urlErr *url.Error
+		var netErr net.Error
+		retryable := !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) &&
+			(errors.As(err, &urlErr) || errors.As(err, &netErr) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF))
+		if !c.reconnect || attempt == 4 || !retryable {
 			return err
 		}
 		select {
@@ -184,6 +191,11 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 // Compact publishes a checkpoint and rotates the WAL on a configured daemon.
 func (c *Client) Compact(ctx context.Context) (Info, error) {
 	var info Info
-	err := c.call(ctx, "epoch_compact", nil, &info)
-	return info, err
+	if err := c.call(ctx, "epoch_compact", nil, &info); err != nil {
+		return Info{}, err
+	}
+	if info.InstanceID == "" || info.BootGen == 0 {
+		return Info{}, ErrUnknownOutcome
+	}
+	return info, nil
 }

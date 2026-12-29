@@ -5,22 +5,29 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	slab "github.com/itsHabib/causal-slab/sdk/go/causalslab"
 	"github.com/itsHabib/causal-slab/sdk/go/cluster"
 )
 
+type errReadCloser struct{ err error }
+
+func (e errReadCloser) Read([]byte) (int, error) { return 0, e.err }
+func (e errReadCloser) Close() error             { return nil }
+
 type wire struct {
-	node                  *cluster.Node
-	dropBefore, dropAfter bool
-	calls                 int
-	mu                    sync.Mutex
+	node                            *cluster.Node
+	dropBefore, dropAfter, rstAfter bool
+	calls                           int
+	mu                              sync.Mutex
 }
 
 // Exercise the real HTTP handler without opening a listening socket.
@@ -28,8 +35,8 @@ func (w *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 	defer req.Body.Close()
 	w.mu.Lock()
 	w.calls++
-	before, after := w.dropBefore, w.dropAfter
-	w.dropBefore, w.dropAfter = false, false
+	before, after, rst := w.dropBefore, w.dropAfter, w.rstAfter
+	w.dropBefore, w.dropAfter, w.rstAfter = false, false, false
 	w.mu.Unlock()
 	if before {
 		return nil, io.EOF
@@ -39,7 +46,11 @@ func (w *wire) RoundTrip(req *http.Request) (*http.Response, error) {
 	if after {
 		return nil, io.ErrUnexpectedEOF
 	}
-	return result.Result(), nil
+	resp := result.Result()
+	if rst {
+		resp.Body = errReadCloser{err: &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}}
+	}
+	return resp, nil
 }
 
 func must(t *testing.T, err error) {
@@ -194,5 +205,45 @@ func TestStreamRejectsUnterminatedAckAndStopsWriting(t *testing.T) {
 	}
 	if strings.Count(requests.String(), "\n") != 1 {
 		t.Fatal(requests.String())
+	}
+}
+
+func TestMidBodyResetReconnectCompactValidationAndOversizedPreWire(t *testing.T) {
+	ctx := context.Background()
+	c, w := connect(t, cluster.Config{ID: "rst"})
+	_, err := c.Register(ctx, "node")
+	must(t, err)
+
+	// 1. Mid-body TCP ECONNRESET after HTTP 200 headers must reconnect on read.
+	w.rstAfter = true
+	calls := w.calls
+	obs, err := c.Observe(ctx, "node")
+	must(t, err)
+	if w.calls != calls+2 || obs.ID != "node" {
+		t.Fatalf("expected reconnect after mid-body RST, calls=%d obs=%+v", w.calls-calls, obs)
+	}
+
+	// 2. Empty/malformed Compact reply must fail closed with ErrUnknownOutcome.
+	var compactWire bytes.Buffer
+	sc := slab.NewStream(strings.NewReader(`{"jsonrpc":"2.0","id":1,"result":{}}`+"\n"), &compactWire)
+	defer sc.Close()
+	if _, err := sc.Compact(ctx); !errors.Is(err, slab.ErrUnknownOutcome) {
+		t.Fatalf("expected ErrUnknownOutcome on empty Compact result, got %v", err)
+	}
+
+	// 3. Pre-wire >8 MiB local rejection must not report ErrUnknownOutcome.
+	calls = w.calls
+	huge := strings.Repeat("a", (8<<20)+64)
+	if _, err := c.CommitIfFresh(ctx, obs, huge); err == nil || errors.Is(err, slab.ErrUnknownOutcome) || w.calls != calls {
+		t.Fatalf("expected local size error without wire call or ErrUnknownOutcome, got err=%v calls=%d", err, w.calls-calls)
+	}
+
+	// 4. Start must not overwrite spare capacity in caller's args slice.
+	full := make([]string, 2, 3)
+	full[0] = "--invalid-flag"
+	full[1] = "KEEP"
+	_, _ = slab.Start(ctx, "/nonexistent/slabd", full[:1]...)
+	if full[1] != "KEEP" {
+		t.Fatalf("Start mutated caller backing array: %q", full[1])
 	}
 }
