@@ -52,6 +52,16 @@ REFUSAL = dict(code=-32006, message="NOT_PRIMARY", leader_hint="http://unconfigu
 
 
 class FailoverTests(unittest.TestCase):
+    def test_mutations_without_observations_pin_the_probed_history(self):
+        endpoint = scripted(info(), receipt(), info(), receipt(), info(), info())
+        with Client(streams=[endpoint]) as client:
+            client.register("x")
+            client.link("x", "source")
+            client.compact()
+        writes = sent(endpoint)[1::2]
+        self.assertEqual([w["method"] for w in writes], ["epoch_register", "epoch_link", "epoch_compact"])
+        self.assertEqual([w["params"]["expected_history"] for w in writes], ["group"] * 3)
+
     def test_newer_term_does_not_hide_shorter_log(self):
         first = scripted(info(), receipt(lsn=11))
         second = scripted(info(term=3, lsn=10), info(term=1, lsn=20), info(term=3, lsn=30, history="other"),

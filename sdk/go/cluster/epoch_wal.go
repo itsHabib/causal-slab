@@ -53,13 +53,13 @@ type epochWAL struct {
 }
 
 type walBound struct {
-	lsn uint64
-	end int64
+	lsn, term uint64
+	end       int64
 }
 
-func (w *epochWAL) mark(lsn uint64) {
+func (w *epochWAL) mark(lsn, term uint64) {
 	if w.replicated {
-		w.bounds = append(w.bounds, walBound{lsn, w.size})
+		w.bounds = append(w.bounds, walBound{lsn, term, w.size})
 	}
 }
 
@@ -182,7 +182,7 @@ func (f walFrame) decode() (change, error) {
 	return c, nil
 }
 
-func (w *epochWAL) appendGroup(last uint64, ops []change) error {
+func (w *epochWAL) appendGroup(last, term uint64, ops []change) error {
 	if err := w.checkPath(); err != nil {
 		return err
 	}
@@ -200,7 +200,7 @@ func (w *epochWAL) appendGroup(last uint64, ops []change) error {
 	if err := w.appendBytes(data); err != nil {
 		return err
 	}
-	w.mark(last)
+	w.mark(last, term)
 	return nil
 }
 
@@ -269,7 +269,7 @@ func openWAL(c Config, g *epochGraph, history [16]byte) (_ *epochWAL, torn int64
 			return nil, 0, err
 		}
 		w.size = int64(len(header))
-		w.mark(0)
+		w.mark(0, 0)
 		if w.replicated {
 			if err = w.f.Sync(); err != nil {
 				return nil, 0, err
@@ -308,7 +308,11 @@ func openWAL(c Config, g *epochGraph, history [16]byte) (_ *epochWAL, torn int64
 		}
 		return w, 0, nil
 	}
-	w.mark(header.seq)
+	// A checkpoint can be newer than the on-disk segment header after
+	// interrupted compaction. Only index boundaries at or after its LSN.
+	if header.seq == g.sequence() {
+		w.mark(header.seq, g.Term)
+	}
 	if err = w.replay(r, g, header.seq); err != nil {
 		return nil, 0, err
 	}
@@ -441,7 +445,9 @@ func (w *epochWAL) replay(r io.Reader, g *epochGraph, base uint64) error {
 			}
 		}
 		seq, w.size = f.seq, offset
-		w.mark(seq)
+		if seq >= checkpoint {
+			w.mark(seq, g.Term)
+		}
 		pending = pending[:0]
 	}
 	if seq != g.sequence() {
@@ -528,6 +534,6 @@ func (w *epochWAL) compact(g *epochGraph) error {
 	old := w.f
 	w.f, w.size = next, int64(len(header))
 	w.bounds = nil
-	w.mark(g.sequence())
+	w.mark(g.sequence(), g.Term)
 	return old.Close()
 }

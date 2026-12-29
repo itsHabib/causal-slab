@@ -49,7 +49,7 @@ func parseArgs(args []string, output io.Writer, transport http.RoundTripper) (co
 	fs.StringVar(&c.node.Fence, "fence", "", "shared durable term and confirmed LSN file")
 	fs.StringVar(&c.node.Replication, "replication", "", "sync-standby (default), quorum, or async")
 	fs.StringVar(&c.replicas, "replicas", "", "comma-separated HTTP(S) roots, unix:///path or pipe:readFD:writeFD")
-	fs.StringVar(&c.replicaIn, "replica-in", "", "serve a dedicated inbound replication stream on readFD:writeFD")
+	fs.StringVar(&c.replicaIn, "replica-in", "", "comma-separated readFD:writeFD pairs for inbound replication streams")
 	fs.DurationVar(&c.node.ReplicaTimeout, "replica-timeout", 5*time.Second, "deadline per standby")
 	fs.BoolVar(&c.stdio, "stdio", false, "serve newline-delimited JSON-RPC on stdin/stdout instead of TCP")
 	fs.IntVar(&c.node.SlotsPerWorker, "slots", 4, "concurrent reservations per worker")
@@ -202,11 +202,14 @@ func run() (err error) {
 	if err = c.destinations(nil); err != nil {
 		return err
 	}
-	var in, out *os.File
+	var incoming [][2]*os.File
 	if c.replicaIn != "" {
-		in, out, err = pipeEnds(c.replicaIn)
-		if err != nil {
-			return err
+		for _, pair := range strings.Split(c.replicaIn, ",") {
+			in, out, err := pipeEnds(pair)
+			if err != nil {
+				return err
+			}
+			incoming = append(incoming, [2]*os.File{in, out})
 		}
 	}
 	node, err := cluster.NewNode(c.node)
@@ -216,14 +219,14 @@ func run() (err error) {
 	defer func() { err = errors.Join(err, node.Close()) }()
 	streamCtx, stopStream := context.WithCancel(context.Background())
 	defer stopStream()
-	if in != nil {
-		go func() {
+	for _, stream := range incoming {
+		go func(in, out *os.File) {
 			defer in.Close()
 			defer out.Close()
 			if err := node.ServeReplication(in, out); err != nil {
 				log.Printf("inbound replica stream: %v", err)
 			}
-		}()
+		}(stream[0], stream[1])
 	}
 	if len(c.node.Replicas) > 0 {
 		go c.stream(streamCtx, node)

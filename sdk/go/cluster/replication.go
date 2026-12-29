@@ -22,6 +22,7 @@ type FrameTransport interface {
 type FrameBatch struct {
 	Leader, InstanceID, HistoryID string
 	LeaderTerm, After, Through    uint64
+	BaseTerm                      uint64 // term at the start of Frames, after any checkpoint
 	Probe                         bool
 	Snapshot, Frames              []byte `json:"-"`
 }
@@ -35,6 +36,8 @@ var errPending = &RPCError{Code: StorageCode, Message: "cluster: awaiting replic
 
 // ReplicateFrom returns a complete group-aligned chunk after lsn. Continue
 // from Through. A compacted prefix is replaced by a framed checkpoint.
+// Exchange rejects an offset from a divergent term. Use SyncReplicas for
+// former primaries so the probe can request a full rebase at the same LSN.
 func (n *Node) ReplicateFrom(lsn uint64) (FrameBatch, error) {
 	s := n.epochs
 	s.mu.RLock()
@@ -66,6 +69,7 @@ func (s *epochStore) frames(after uint64, rebase bool) (FrameBatch, error) {
 		if err != nil || len(data) > maxSnapshot {
 			return b, errWAL
 		}
+		b.BaseTerm = s.graph.Term
 		b.Through = s.graph.sequence()
 		b.Snapshot = w.frame(nil, b.Through, snapshot, data)
 		return b, nil
@@ -93,7 +97,7 @@ func (s *epochStore) frames(after uint64, rebase bool) (FrameBatch, error) {
 	if j == i && j+1 < len(bounds) {
 		return b, errWAL
 	}
-	b.Through = bounds[j].lsn
+	b.BaseTerm, b.Through = bounds[i].term, bounds[j].lsn
 	if j > i {
 		b.Frames = make([]byte, bounds[j].end-bounds[i].end)
 		if _, err := w.f.ReadAt(b.Frames, bounds[i].end); err != nil {
@@ -158,7 +162,13 @@ func (s *epochStore) install(b FrameBatch) error {
 			return errWAL
 		}
 	}
+	if b.BaseTerm != base.Term {
+		return errWAL
+	}
 	if b.Through == b.After && len(b.Frames) == 0 && len(b.Snapshot) == 0 {
+		if b.LeaderTerm != base.Term {
+			return errWAL
+		}
 		return nil
 	}
 	next := base.stage()
@@ -186,7 +196,7 @@ func (s *epochStore) install(b FrameBatch) error {
 			return s.stop(err)
 		}
 		for _, bound := range test.bounds {
-			w.bounds = append(w.bounds, walBound{bound.lsn, start + bound.end})
+			w.bounds = append(w.bounds, walBound{bound.lsn, bound.term, start + bound.end})
 		}
 	}
 	s.graph, s.pending = next, false
@@ -260,7 +270,10 @@ func (n *Node) Exchange(ctx context.Context, b FrameBatch) (ReplicaProgress, err
 }
 
 func (n *Node) refreshFacts() error {
-	if maps.Equal(n.state.Clock, n.epochs.graph.Facts.Clock) {
+	// After rebase the same writer can reuse a revision that was never
+	// confirmed. Its old and new values then have identical vector clocks.
+	if maps.Equal(n.state.Clock, n.epochs.graph.Facts.Clock) &&
+		maps.Equal(n.state.Records, n.epochs.graph.Facts.Records) {
 		return nil
 	}
 	n.state = n.epochs.graph.Facts

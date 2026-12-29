@@ -204,7 +204,7 @@ func (s *epochStore) barrier(op change) error {
 	if _, err := s.graph.apply(op, nil); err != nil {
 		return err
 	}
-	return s.wal.appendGroup(s.graph.sequence(), []change{op})
+	return s.wal.appendGroup(s.graph.sequence(), s.graph.Term, []change{op})
 }
 
 func (s *epochStore) advance(f fenceRecord) error {

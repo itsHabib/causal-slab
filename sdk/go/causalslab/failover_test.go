@@ -7,12 +7,16 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	slab "github.com/itsHabib/causal-slab/sdk/go/causalslab"
+	"github.com/itsHabib/causal-slab/sdk/go/cluster"
+	protocol "github.com/itsHabib/causal-slab/sdk/go/internal/wire"
 )
 
 func head(term, lsn uint64) slab.Info {
@@ -80,6 +84,9 @@ func (s *scenario) RoundTrip(req *http.Request) (*http.Response, error) {
 	s.steps = s.steps[1:]
 	if r == nil {
 		return nil, io.EOF
+	}
+	if fault, ok := r.(error); ok {
+		return nil, fault
 	}
 	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(frame(r))), Request: req}, nil
 }
@@ -250,4 +257,72 @@ func TestMultiClientCancellationWhileWaiting(t *testing.T) {
 	_, err = io.WriteString(writer, frame(head(1, 2)))
 	must(t, err)
 	must(t, <-first)
+}
+
+func TestMultiClientTransportFailureCannotRedirectMutation(t *testing.T) {
+	for _, lost := range []error{
+		errors.Join(io.ErrUnexpectedEOF, slab.ErrNotPrimary),
+		&protocol.RPCError{Code: protocol.NotPrimaryCode, Message: "NOT_PRIMARY"},
+		errors.Join(io.ErrUnexpectedEOF, protocol.ErrRequestTooLarge),
+	} {
+		steps := &scenario{t, []rpcStep{
+			{"a", "epoch_info", head(2, 10)},
+			{"a", "epoch_register", lost},
+		}}
+		c, err := slab.NewMultiClient([]string{"http://a", "http://b"}, steps)
+		must(t, err)
+		_, err = c.Register(context.Background(), "node")
+		if !errors.Is(err, slab.ErrUnknownOutcome) || len(steps.steps) != 0 {
+			t.Fatal(err, steps.steps)
+		}
+		must(t, c.Close())
+	}
+}
+
+type reboundRoot struct {
+	calls int
+	other *wire
+}
+
+func (r *reboundRoot) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.calls++
+	if r.calls%2 != 0 {
+		defer req.Body.Close()
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(frame(head(1, 1)))), Request: req}, nil
+	}
+	return r.other.RoundTrip(req)
+}
+
+func TestMultiClientDoesNotChangeReboundEndpoint(t *testing.T) {
+	dir := t.TempDir()
+	cfg := cluster.Config{ID: "other", Role: "primary", Replication: "async", WAL: filepath.Join(dir, "other.wal"),
+		Snapshot: filepath.Join(dir, "other.snap"), Fence: filepath.Join(dir, "other.fence")}
+	direct, second := connect(t, cfg)
+	ctx := context.Background()
+	for _, id := range []string{"a", "b"} {
+		_, err := direct.Register(ctx, id)
+		must(t, err)
+	}
+	before, err := direct.Info(ctx)
+	must(t, err)
+	client, err := slab.NewMultiClient([]string{"http://node.invalid"}, &reboundRoot{other: second})
+	must(t, err)
+	defer client.Close()
+	_, reg := client.Register(ctx, "new")
+	_, link := client.Link(ctx, "a", "b")
+	_, compact := client.Compact(ctx)
+	for _, refused := range []error{reg, link, compact} {
+		var rpc *protocol.RPCError
+		if !errors.As(refused, &rpc) || rpc.Code != -32001 {
+			t.Fatal("expected history mismatch", refused)
+		}
+	}
+	after, err := direct.Info(ctx)
+	must(t, err)
+	if before != after {
+		t.Fatal(before, after)
+	}
+	if _, err := os.Stat(cfg.Snapshot); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("compacted wrong history", err)
+	}
 }

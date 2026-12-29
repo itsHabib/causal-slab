@@ -13,11 +13,11 @@ Build from the repository root with Go 1.22+ on a supported Unix host. Run the P
 ```python
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from benchmarks.replica_pair import ReplicaPair
+from benchmarks.replica_group import ReplicaGroup
 from causal_slab import StaleObservation
 
 with TemporaryDirectory() as tmp:
-    with ReplicaPair(Path(tmp), executable="./slabd") as pair, pair.client() as client:
+    with ReplicaGroup(Path(tmp), executable="./slabd") as pair, pair.client() as client:
         client.register("source")
         client.register("build", "source")
         client.commit_if_fresh(client.observe("build"), "FAIL")
@@ -52,9 +52,11 @@ For a loopback trial use a fresh directory. Run the commands in separate termina
   --wal b.wal --snapshot b.snap --replicas http://127.0.0.1:8796 --replication sync-standby
 ```
 
-Use `Client(["http://127.0.0.1:8796", "http://127.0.0.1:8797"])` in Python or `causalslab.NewMultiClient([]string{"http://127.0.0.1:8796", "http://127.0.0.1:8797"}, nil)` in Go. Each session pins one history and requires both the term and the applied log sequence number (LSN) to stay at least as high as every previous result. A newer term alone cannot cover a shorter log. Clients try configured peers on failed probes, reads and definitive `NOT_PRIMARY` refusals. They preserve the original guard and never resend an ambiguous mutation.
+Use `Client(["http://127.0.0.1:8796", "http://127.0.0.1:8797"])` in Python or `causalslab.NewMultiClient([]string{"http://127.0.0.1:8796", "http://127.0.0.1:8797"}, nil)` in Go. Each session pins one history and requires both the term and the applied log sequence number (LSN) to stay at least as high as every previous result. A newer term alone cannot cover a shorter log. Clients try configured peers on failed probes, reads and definitive `NOT_PRIMARY` refusals. They preserve the original observation, bind registration, linking and compaction to the probed history and never resend an ambiguous mutation.
 
-For multiple hosts, replace loopback roots with protected endpoints and mount the shared witness with the guarantees above. The trusted protocol carries plaintext values. Restrict access to both `/rpc` and `/replicate`, including administrative actions. Use authenticated, encrypted links. The daemon also accepts `--listen unix:/path` and `--replicas unix:///path`. The pipe harness passes separate read and write descriptors in each direction.
+For multiple hosts, replace loopback roots with protected endpoints and mount the shared witness with the guarantees above. The trusted protocol carries plaintext values. Restrict access to both `/rpc` and `/replicate`, including administrative actions. Use authenticated, encrypted links. The daemon also accepts `--listen unix:/path` and `--replicas unix:///path`. After an abrupt exit the Unix socket pathname may remain. Before restarting, confirm that the old process has exited and that the path is its abandoned socket. Have the operator clear that socket or configure a fresh path on both ends. The daemon never unlinks a conflicting listener on startup.
+
+The pipe harness passes dedicated OS pipe descriptors using `--replicas pipe:readFD:writeFD` for replies and requests and `--replica-in readFD:writeFD` for inbound requests and replies. For multiple peers use a comma-separated list for each flag, with separate pipes per peer and direction. The daemon enables nonblocking I/O to enforce deadlines. Replies identify the sending incarnation. Replace interrupted or timed-out streams with fresh pipes if a frame was torn.
 
 ## Promote deliberately
 
@@ -72,7 +74,7 @@ For multiple hosts, replace loopback roots with protected endpoints and mount th
 
 Every acknowledgement also advances the shared confirmed position. Uncertain synchronous writes block publication until replication succeeds or another eligible member takes over. This is explicit failover with a shared witness. It provides no automatic election or availability guarantee during partitions.
 
-List other members as comma-separated `--replicas` on each node. `--sync batch` independently groups local operations. `ReplicateFrom(lsn)` streams contiguous CRC32C-checked `CSW1` groups ending at barriers. A compacted prefix uses an atomic base snapshot and the remaining WAL. Across terms a member may have a divergent unconfirmed tail at the same LSN, so the primary sends a fresh checkpoint. Registered edges, epochs, values and fact clocks travel together. Routing leases stay local. Start with fresh replicated files. Standalone [WALs](epoch-wal.md) and `--peers` gossip remain separate modes.
+List other members as comma-separated `--replicas` on each node. `--sync batch` independently groups local operations. `ReplicateFrom(lsn)` streams contiguous CRC32C-checked `CSW1` groups ending at barriers. A compacted prefix uses an atomic base snapshot and the remaining WAL. Each chunk records the term of its starting position. The receiver checks that term even on an empty update. Use `SyncReplicas` to reconcile a failed primary before resuming incremental transfers. Across terms a member may have a divergent unconfirmed tail at the same LSN, so the primary sends a fresh checkpoint. Registered edges, epochs, values and fact clocks travel together. Routing leases stay local. Start with fresh replicated files. Standalone [WALs](epoch-wal.md) and `--peers` gossip remain separate modes.
 
 ## Reproduce the checks
 

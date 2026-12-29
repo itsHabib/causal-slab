@@ -48,7 +48,7 @@ def check_epochs(root, blocks, env):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tsc", help="Optional path to a local TypeScript compiler")
-    parser.add_argument("--epochs-only", action="store_true", help="Run just the two slabd guards")
+    parser.add_argument("--epochs-only", action="store_true", help="Run the slabd guard, restart and failover examples")
     args = parser.parse_args()
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     blocks = re.findall(r'<pre lang="(\w+)">(.*?)</pre>', readme, re.S)

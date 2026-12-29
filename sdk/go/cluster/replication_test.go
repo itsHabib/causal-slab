@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -306,7 +307,7 @@ func TestReplicaRebaseDivergentTail(t *testing.T) {
 	ab, ba := new(replicaRelay), new(replicaRelay)
 	ac, bc := replicaConfig(dir, "a", "primary"), replicaConfig(dir, "b", "standby")
 	ac.Replication, ac.Replicas = "sync-standby", []FrameTransport{ab}
-	bc.Replication, bc.Replicas = "sync-standby", []FrameTransport{ba}
+	bc.Replication, bc.Replicas = "async", []FrameTransport{ba}
 	a, b := epochNode(t, ac), epochNode(t, bc)
 	ab.target, ba.target = b, a
 	mustWrite(t, a, change{kind: register, id: "acknowledged"}, nil)
@@ -318,6 +319,23 @@ func TestReplicaRebaseDivergentTail(t *testing.T) {
 	if err != nil || info.AppliedLSN != a.epochs.graph.sequence() {
 		t.Fatal("wanted divergent logs at equal LSN", info, err)
 	}
+	// A caller using the public LSN-only cursor cannot prove a matching
+	// history at this offset. No empty or incremental delta may succeed.
+	empty, err := b.ReplicateFrom(info.AppliedLSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Exchange(context.Background(), empty); !errors.Is(err, errWAL) {
+		t.Fatal("accepted the old term as the new prefix", err)
+	}
+	mustWrite(t, b, change{kind: register, id: "new", parents: []string{"acknowledged"}}, nil)
+	delta, err := b.ReplicateFrom(info.AppliedLSN)
+	if err != nil || len(delta.Frames) == 0 {
+		t.Fatal("missing suffix", err)
+	}
+	if _, err := a.Exchange(context.Background(), delta); !errors.Is(err, errWAL) {
+		t.Fatal("spliced logs from different terms", err)
+	}
 	if _, err = b.SyncReplicas(); err != nil {
 		t.Fatal(err)
 	}
@@ -325,8 +343,9 @@ func TestReplicaRebaseDivergentTail(t *testing.T) {
 	if _, err = a.epochs.observe([]string{"uncertain"}); err == nil {
 		t.Fatal("unconfirmed suffix resurrected")
 	}
-	mustWrite(t, b, change{kind: register, id: "new", parents: []string{"acknowledged"}}, nil)
-	assertMirror(t, b, a)
+	if got := mustRead(t, a, "new"); got.Inputs["acknowledged"] != 1 {
+		t.Fatal(got)
+	}
 }
 
 func TestReplicaQuorumRequiresDistinctDurableCopies(t *testing.T) {
@@ -490,4 +509,125 @@ func TestReplicaCheckpointInstallRecovery(t *testing.T) {
 	assertMirror(t, a, b)
 	closeEpochNode(t, b)
 	assertMirror(t, a, epochNode(t, cfg))
+}
+
+func TestReplicaRecoveryWithNewerSnapshotThanSegment(t *testing.T) {
+	dir := t.TempDir()
+	cfg := replicaConfig(dir, "a", "primary")
+	a := epochNode(t, cfg)
+	b := epochNode(t, replicaConfig(dir, "b", "standby"))
+	mustWrite(t, a, change{kind: register, id: "x"}, nil)
+	if _, err := a.dispatch("epoch_compact", nil); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, a, change{kind: register, id: "y"}, nil)
+	// Power loss after installing a second checkpoint but before replacing
+	// the old segment. Recovery must stream after the *newer* checkpoint.
+	old := readBytes(t, cfg.WAL)
+	if _, err := a.dispatch("epoch_compact", nil); err != nil {
+		t.Fatal(err)
+	}
+	closeEpochNode(t, a)
+	storeBytes(t, cfg.WAL, old)
+	a = epochNode(t, cfg)
+	batch := transfer(t, a, b)
+	if len(batch.Snapshot) == 0 || len(batch.Frames) == 0 {
+		t.Fatal("expected checkpoint and boot suffix")
+	}
+	assertMirror(t, a, b)
+}
+
+func TestReplicaSameClockDifferentFactsAfterTwoPromotions(t *testing.T) {
+	dir := t.TempDir()
+	ab, ac, ba := new(replicaRelay), new(replicaRelay), new(replicaRelay)
+	cfg := replicaConfig(dir, "a", "primary")
+	cfg.Replication, cfg.Replicas = "sync-standby", []FrameTransport{ab, ac}
+	a := epochNode(t, cfg)
+	bc := replicaConfig(dir, "b", "standby")
+	bc.Replicas = []FrameTransport{ba}
+	b := epochNode(t, bc)
+	cc := replicaConfig(dir, "c", "standby")
+	c := epochNode(t, cc)
+	ab.target, ac.target, ba.target = b, c, a
+	if _, err := a.SyncReplicas(); err != nil {
+		t.Fatal(err)
+	}
+	ab.drop = true
+	if _, err := a.Observe("input", "unconfirmed"); err == nil {
+		t.Fatal("wrongly confirmed a partial transfer")
+	}
+	if _, err := b.Promote(2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SyncReplicas(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Promote(3); err != nil {
+		t.Fatal(err)
+	}
+	ab.drop = false
+	// A reuses revision 1. C's cached input is from its earlier term.
+	if _, err := a.Observe("input", "confirmed"); err != nil {
+		t.Fatal(err)
+	}
+	assertMirror(t, a, c)
+	if _, err := c.Promote(4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Observe("second", "another value"); err != nil {
+		t.Fatal(err)
+	}
+	closeEpochNode(t, c)
+	cc.Role = "primary"
+	c = epochNode(t, cc)
+	got, err := c.Snapshot(nil)
+	if err != nil || got.Records["input"].Content != "confirmed" {
+		t.Fatal(got, err)
+	}
+}
+
+func TestReplicaStreamChunksEndAtGroupBarriers(t *testing.T) {
+	dir := t.TempDir()
+	a := epochNode(t, replicaConfig(dir, "a", "primary"))
+	bcfg := replicaConfig(dir, "b", "standby")
+	b := epochNode(t, bcfg)
+	mustWrite(t, a, change{kind: register, id: "value"}, nil)
+	if _, err := a.dispatch("epoch_compact", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// More than one wire chunk. Each actual write group contains 64
+	// changes so a transport slicing at a byte limit would tear a group.
+	const groups = maxRPCBytes/(maxGroup*maxValue) + 2
+	for i := 0; i < groups; i++ {
+		requests := make([]*epochWrite, maxGroup)
+		value := strings.Repeat(string(rune('a'+i%26)), maxValue)
+		for j := range requests {
+			requests[j] = &epochWrite{op: change{kind: commit, id: "value", value: value}}
+		}
+		a.epochs.execute(requests)
+		for _, r := range requests {
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+		}
+	}
+	first := transfer(t, a, b)
+	if len(first.Frames) > maxRPCBytes || len(first.Snapshot) == 0 ||
+		first.Through >= frontier(t, a).AppliedLSN || (first.Through-2)%maxGroup != 0 {
+		t.Fatalf("invalid first cut at %d in %d bytes", first.Through, len(first.Frames))
+	}
+	if _, err := b.Promote(2); !errors.Is(err, ErrBehind) {
+		t.Fatal("partial catch-up eligible", err)
+	}
+	closeEpochNode(t, b)
+	b = epochNode(t, bcfg)
+	second := transfer(t, a, b)
+	if second.After != first.Through || len(second.Snapshot) != 0 || len(second.Frames) == 0 {
+		t.Fatal("did not resume at barrier")
+	}
+	assertMirror(t, a, b)
+	if got := mustRead(t, b, "value"); got.Commits != groups*maxGroup {
+		t.Fatal(got.Commits)
+	}
 }

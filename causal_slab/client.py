@@ -350,6 +350,8 @@ class Client:
                     continue
                 self._active = index
                 if method != "epoch_info":
+                    if method in ("epoch_register", "epoch_link", "epoch_compact"):
+                        params["expected_history"] = result.history_id
                     try:
                         result = peer._request(method, **params)
                     except NotPrimary as exc:

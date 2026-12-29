@@ -5,30 +5,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/itsHabib/causal-slab/sdk/go/cluster"
 )
-
-func pipeEnds(raw string) (*os.File, *os.File, error) {
-	read, write, ok := strings.Cut(raw, ":")
-	a, errA := strconv.Atoi(read)
-	b, errB := strconv.Atoi(write)
-	if !ok || errA != nil || errB != nil || a < 3 || b < 3 || a == b {
-		return nil, nil, errors.New("expected distinct readFD:writeFD")
-	}
-	r, w := os.NewFile(uintptr(a), "replica-in"), os.NewFile(uintptr(b), "replica-out")
-	for _, f := range []*os.File{r, w} {
-		st, err := f.Stat()
-		if err != nil || st.Mode()&os.ModeNamedPipe == 0 {
-			return nil, nil, errors.New("expected OS pipes")
-		}
-	}
-	return r, w, nil
-}
 
 func (c *config) destinations(transport http.RoundTripper) error {
 	if c.replicas == "" {

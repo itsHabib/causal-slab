@@ -182,3 +182,22 @@ func TestReplicaPromotionBetweenApplyAndAck(t *testing.T) {
 	_, err = a.epochs.write(change{kind: register, id: "next"}, nil, nil)
 	expectRedirect(t, err, "b")
 }
+
+func TestReplicaRepliesBoundToIncarnation(t *testing.T) {
+	var stream bytes.Buffer
+	for _, reply := range []frameReply{
+		{ForInstance: "dead", ReplicaProgress: ReplicaProgress{ID: "b", LeaderTerm: 1, AppliedLSN: 900}},
+		{ForInstance: "dead", Error: &RPCError{Code: NotPrimaryCode, Message: "NOT_PRIMARY", LeaderHint: "b"}},
+		{ForInstance: "live", ReplicaProgress: ReplicaProgress{ID: "b", LeaderTerm: 2, AppliedLSN: 7}},
+	} {
+		raw, err := envelope(reply)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream.Write(raw)
+	}
+	p, err := readReply(&stream, "live")
+	if err != nil || p.AppliedLSN != 7 || p.LeaderTerm != 2 || stream.Len() != 0 {
+		t.Fatal(p, err)
+	}
+}

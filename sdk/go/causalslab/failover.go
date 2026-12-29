@@ -121,6 +121,12 @@ func (s *replicaSet) call(ctx context.Context, method string, params, out any, r
 		if method == "epoch_info" {
 			*out.(*Info) = info
 		} else {
+			switch method {
+			case "epoch_register", "epoch_link":
+				params.(map[string]any)["expected_history"] = p.history
+			case "epoch_compact":
+				params = map[string]any{"expected_history": p.history}
+			}
 			p, err = peer.request(ctx, method, params, out, read)
 			if err != nil {
 				if !retryOnAnotherPeer(err, read) {
@@ -143,7 +149,7 @@ func (s *replicaSet) call(ctx context.Context, method string, params, out any, r
 }
 
 func retryOnAnotherPeer(err error, read bool) bool {
-	if errors.Is(err, ErrNotPrimary) {
+	if _, refused := err.(*NotPrimaryError); refused {
 		return true
 	}
 	if !read || errors.Is(err, wire.ErrRequestTooLarge) {

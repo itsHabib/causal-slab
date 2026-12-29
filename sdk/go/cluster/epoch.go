@@ -236,6 +236,12 @@ func (g *epochGraph) restore(cluster string) error {
 func (n *Node) epochRPC(method string, params json.RawMessage) (any, error) {
 	invalid := &RPCError{Code: -32602, Message: "Invalid params"}
 	s := n.epochs
+	// Registers, links and compaction have no observation token. A client
+	// may still bind them to the history it probed before opening a new
+	// connection. The history is immutable for the lifetime of this store.
+	matches := func(expected string) bool {
+		return expected == "" || s.repl != nil && s.repl.history == expected
+	}
 	switch method {
 	case "epoch_promote":
 		var p struct {
@@ -252,21 +258,29 @@ func (n *Node) epochRPC(method string, params json.RawMessage) (any, error) {
 		return n.SyncReplicas()
 	case "epoch_register":
 		var p struct {
-			ID      string   `json:"id"`
-			Parents []string `json:"parents"`
+			ID              string   `json:"id"`
+			Parents         []string `json:"parents"`
+			ExpectedHistory string   `json:"expected_history"`
 		}
 		if decodeJSON(params, &p) != nil {
 			return nil, invalid
+		}
+		if !matches(p.ExpectedHistory) {
+			return nil, ErrBehind
 		}
 		slices.Sort(p.Parents)
 		return s.write(change{kind: register, id: p.ID, parents: p.Parents}, nil, nil)
 	case "epoch_link":
 		var p struct {
-			ID     string `json:"id"`
-			Parent string `json:"parent"`
+			ID              string `json:"id"`
+			Parent          string `json:"parent"`
+			ExpectedHistory string `json:"expected_history"`
 		}
 		if decodeJSON(params, &p) != nil {
 			return nil, invalid
+		}
+		if !matches(p.ExpectedHistory) {
+			return nil, ErrBehind
 		}
 		return s.write(change{kind: link, id: p.ID, value: p.Parent}, nil, nil)
 	case "epoch_commit", "epoch_invalidate":
@@ -283,8 +297,14 @@ func (n *Node) epochRPC(method string, params json.RawMessage) (any, error) {
 		}
 		return s.write(op, &p.Observation, nil)
 	case "epoch_compact", "epoch_info":
-		if decodeJSON(params, &struct{}{}) != nil {
+		var p struct {
+			ExpectedHistory string `json:"expected_history"`
+		}
+		if decodeJSON(params, &p) != nil {
 			return nil, invalid
+		}
+		if !matches(p.ExpectedHistory) {
+			return nil, ErrBehind
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()

@@ -24,7 +24,8 @@ type frameHeader struct {
 
 type frameReply struct {
 	ReplicaProgress
-	Error *RPCError
+	ForInstance string
+	Error       *RPCError
 }
 
 func envelope(v any) ([]byte, error) {
@@ -88,7 +89,7 @@ func readBatch(r io.Reader) (FrameBatch, error) {
 
 func (n *Node) reply(ctx context.Context, b FrameBatch, w io.Writer) error {
 	p, err := n.Exchange(ctx, b)
-	reply := frameReply{ReplicaProgress: p}
+	reply := frameReply{ReplicaProgress: p, ForInstance: b.InstanceID}
 	if err != nil && !errors.As(err, &reply.Error) {
 		reply.Error = &RPCError{Code: -32000, Message: err.Error()}
 	}
@@ -100,10 +101,19 @@ func (n *Node) reply(ctx context.Context, b FrameBatch, w io.Writer) error {
 	return err
 }
 
-func readReply(r io.Reader) (ReplicaProgress, error) {
+func readReply(r io.Reader, instance string) (ReplicaProgress, error) {
+	// A supervisor can keep both ends of an OS pipe open across SIGKILL.
+	// Skip whole replies owed to dead incarnations, even successful ones.
+	// Each incarnation has at most one outstanding request on this stream.
 	var reply frameReply
-	if err := readEnvelope(r, &reply); err != nil {
-		return ReplicaProgress{}, err
+	for {
+		reply = frameReply{}
+		if err := readEnvelope(r, &reply); err != nil {
+			return ReplicaProgress{}, err
+		}
+		if reply.ForInstance == instance {
+			break
+		}
 	}
 	if reply.Error != nil {
 		return ReplicaProgress{}, reply.Error
@@ -151,7 +161,7 @@ func (t *pipeFrames) Exchange(ctx context.Context, b FrameBatch) (ReplicaProgres
 		t.broken = true
 		return ReplicaProgress{}, err
 	}
-	p, err := readReply(t.in)
+	p, err := readReply(t.in, b.InstanceID)
 	var fault *RPCError
 	if err != nil && !errors.As(err, &fault) {
 		t.broken = true
@@ -221,7 +231,7 @@ func (t *httpFrames) Exchange(ctx context.Context, b FrameBatch) (ReplicaProgres
 	if r.StatusCode != http.StatusOK {
 		return ReplicaProgress{}, fmt.Errorf("replica HTTP %d", r.StatusCode)
 	}
-	p, err := readReply(r.Body)
+	p, err := readReply(r.Body, b.InstanceID)
 	if n, e := io.Copy(io.Discard, io.LimitReader(r.Body, 1)); e != nil || n != 0 {
 		return ReplicaProgress{}, errWAL
 	}

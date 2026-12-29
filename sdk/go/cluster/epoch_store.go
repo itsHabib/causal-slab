@@ -200,7 +200,7 @@ func (s *epochStore) executeLocal(group []*epochWrite) {
 		}
 	}
 	if len(ops) > 0 {
-		if err := s.wal.appendGroup(s.graph.sequence(), ops); err != nil {
+		if err := s.wal.appendGroup(s.graph.sequence(), s.graph.Term, ops); err != nil {
 			s.stop(err)
 			for _, req := range group {
 				req.receipt, req.err = Receipt{}, s.fault

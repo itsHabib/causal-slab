@@ -1,4 +1,4 @@
-"""Two real daemons and independently connected worker processes.
+"""Real daemons and independently connected worker processes.
 
 The default replication channels are dedicated OS pipes between the Go
 processes. Python multiplexes only client RPCs onto each daemon's stdio.
@@ -24,7 +24,7 @@ LIMIT = (8 << 20) + 1
 
 @contextmanager
 def worker_client():
-    """Open the endpoints inherited by a child of ReplicaPair.spawn."""
+    """Open the endpoints inherited by a child of ReplicaGroup.spawn."""
     with ExitStack() as stack:
         if "SLAB_URLS" in os.environ:
             client = Client(os.environ["SLAB_URLS"].split(","))
@@ -55,17 +55,28 @@ class _Endpoint:
         return self.reply[:limit]
 
 
-class ReplicaPair:
-    """Run a synchronous pair in a fresh temporary directory (POSIX)."""
-    def __init__(self, directory: Path, *, tcp=False, race=False, executable=None):
+class ReplicaGroup:
+    """Run a primary and one or more standbys in a fresh directory (POSIX)."""
+    def __init__(self, directory: Path, *, members=2, tcp=False, race=False, executable=None,
+                 replica_timeout="15s", replication="sync-standby", interval="1h"):
+        if members < 2:
+            raise ValueError("expected at least two members")
+        self.members = range(members)
         self.directory = Path(directory).resolve()
         self.tcp = tcp
         self.race = race
+        self.child_env = dict(os.environ)
+        if race:
+            # A later intentional SIGKILL must never hide a race report.
+            self.child_env["GORACE"] = self.child_env.get("GORACE", "") + " halt_on_error=1 exitcode=66"
         self.executable = executable
+        self.replica_timeout = replica_timeout
+        self.replication = replication
+        self.interval = interval
         self.primary = 0
         self.pre_sync_rejections = 0
-        self.processes = [None, None]
-        self.locks = [threading.RLock(), threading.RLock()]
+        self.processes = [None] * members
+        self.locks = [threading.RLock() for _ in self.members]
         self.stack = ExitStack()
         self.relays = []
         self.failures = []
@@ -97,38 +108,48 @@ class ReplicaPair:
             subprocess.run(["go", "build", "-p", "2", *flags, "-o", self.executable, "./cmd/slabd"],
                            cwd=ROOT / "sdk/go", env=env, check=True)
         if self.tcp:
-            with socket.socket() as a, socket.socket() as b:
+            with ExitStack() as ports:
                 self.urls = []
-                for endpoint in (a, b):
+                for _ in self.members:
+                    endpoint = ports.enter_context(socket.socket())
                     endpoint.bind(("127.0.0.1", 0))
                     self.urls.append(f"http://127.0.0.1:{endpoint.getsockname()[1]}")
         else:
-            channels = []
-            for _ in range(2):
-                recv, send = os.pipe()
-                reply, ack = os.pipe()
-                for fd in (recv, send, reply, ack):
-                    self.stack.callback(os.close, fd)
-                    os.set_blocking(fd, False)  # let Go interrupt I/O on deadline
-                channels.append(((reply, send), (recv, ack)))
-            self.channels = [(channels[i][0], channels[1-i][1]) for i in range(2)]
+            # Any member can be promoted. Each direction has a dedicated
+            # request pipe and a separate receipt pipe, without a proxy.
+            self.outbound = [[] for _ in self.members]
+            self.inbound = [[] for _ in self.members]
+            for src in self.members:
+                for dst in self.members:
+                    if src == dst:
+                        continue
+                    recv, send = os.pipe()
+                    reply, ack = os.pipe()
+                    for fd in (recv, send, reply, ack):
+                        self.stack.callback(os.close, fd)
+                    self.outbound[src].append((reply, send))
+                    self.inbound[dst].append((recv, ack))
         self.stack.callback(self.stop)
-        self.launch(0, "primary")
-        self.launch(1, "standby")
+        for i in self.members:
+            self.launch(i, "primary" if i == self.primary else "standby")
         self.sync()
 
     def launch(self, i, role):
         argv = [self.executable, "--id", f"member-{i}", "--role", role,
                 "--wal", self.wal(i), "--snapshot", self.snapshot(i),
-                "--fence", self.directory / "group.fence", "--replication", "sync-standby",
-                "--sync", "batch", "--interval", "1h", "--replica-timeout", "15s"]
+                "--fence", self.directory / "group.fence", "--replication", self.replication,
+                "--sync", "batch", "--interval", self.interval, "--replica-timeout", self.replica_timeout]
         if self.tcp:
-            argv.extend(["--listen", self.urls[i].removeprefix("http://"), "--replicas", self.urls[1-i]])
-            p = subprocess.Popen(argv)
+            others = ",".join(self.urls[j] for j in self.members if j != i)
+            argv.extend(["--listen", self.urls[i].removeprefix("http://"), "--replicas", others])
+            p = subprocess.Popen(argv, env=self.child_env)
         else:
-            (r, w), (a, b) = self.channels[i]
-            argv.extend(["--stdio", "--replicas", f"pipe:{r}:{w}", "--replica-in", f"{a}:{b}"])
-            p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, pass_fds=(r, w, a, b))
+            targets = ",".join(f"pipe:{r}:{w}" for r, w in self.outbound[i])
+            sources = ",".join(f"{r}:{w}" for r, w in self.inbound[i])
+            fds = tuple(fd for pair in self.outbound[i] + self.inbound[i] for fd in pair)
+            argv.extend(["--stdio", "--replicas", targets, "--replica-in", sources])
+            p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 pass_fds=fds, env=self.child_env)
         self.processes[i] = p
         deadline = time.monotonic() + 15
         with self.direct(i) as client:
@@ -184,19 +205,27 @@ class ReplicaPair:
     def client(self):
         if self.tcp:
             return Client(self.urls)
-        return Client(streams=[(e, e) for e in (_Endpoint(self, 0), _Endpoint(self, 1))])
+        endpoints = [_Endpoint(self, i) for i in self.members]
+        return Client(streams=[(e, e) for e in endpoints])
 
     def sync(self):
-        with self.direct(self.primary) as client, self.direct(1-self.primary) as other:
-            a, b = client.sync_replicas(), other.info()
+        with self.direct(self.primary) as client:
+            a = client.sync_replicas()
+        for i in self.members:
+            if i == self.primary:
+                continue
+            with self.direct(i) as other:
+                b = other.info()
             if (a.role != "primary" or b.role != "standby" or not a.history_id or
                     (a.history_id, a.leader_term, a.applied_lsn) != (b.history_id, b.leader_term, b.applied_lsn)):
                 raise AssertionError((a, b))
-            return a
+        return a
 
     def failover(self):
         """Kill the actual primary, promote, then restart its old WAL as a would-be primary."""
-        with self.locks[0], self.locks[1]:
+        with ExitStack() as held:
+            for lock in self.locks:
+                held.enter_context(lock)
             old = self.primary
             with self.direct(old) as before:
                 term = before.info().leader_term
@@ -208,7 +237,7 @@ class ReplicaPair:
                 p.stdin.close()
                 p.stdout.close()
             self.processes[old] = None
-            self.primary = 1-old
+            self.primary = (old + 1) % len(self.members)
             with self.direct(self.primary) as new:
                 new.promote(term+1)
             resurrected = self.launch(old, "primary")
@@ -237,15 +266,15 @@ class ReplicaPair:
             self.failures.append(exc)
 
     def spawn(self, argv, **kwargs):
-        """Give each worker its own two RPC links. Leave stdio for work and results."""
-        env = dict(os.environ)
+        """Give each worker its own RPC links. Leave stdio for work and results."""
+        env = dict(self.child_env)
         env.pop("SLAB_URLS", None)
         env.pop("SLAB_PIPES", None)
         if self.tcp:
             return subprocess.Popen(argv, env=dict(env, SLAB_URLS=",".join(self.urls)), **kwargs)
         with ExitStack() as child, ExitStack() as parent:
             endpoints, fds, pipes = [], [], []
-            for i in range(2):
+            for i in self.members:
                 recv, send = os.pipe()
                 reply, ack = os.pipe()
                 parent.callback(os.close, recv)

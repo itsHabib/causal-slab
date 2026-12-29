@@ -29,6 +29,6 @@ Sending a shuttle earns two points at a crowded event and costs three at a quiet
 3. Only B, the boosted model and the verdict run again. The group seal and matrices A and C each retain their original value and single commit. Repeating the corrected run must hit every cache entry.
 4. The same workers rebuild the corrected graph in a separate empty namespace. All nine values must agree byte for byte.
 
-One compute unit is one stage evaluation. Stages have different costs. The incremental and cold wall times cover the scheduled stages, including cache reads and commits. The incident time also includes the three deliberately rejected jobs, checks during the incident, failover and rejoin. Process startup and initial registration are outside these timers. A negative time saving means the incremental run was slower.
+One compute unit is one stage evaluation. Stages have different costs. The scheduled repair computes three of nine stages, saving six. The whole incident computes six, including three rejected results, saving three against a cold rebuild. The incremental and cold wall times cover the scheduled stages, including cache reads and commits. The incident time also includes the three deliberately rejected jobs, checks during the incident, failover and rejoin. Process startup and initial registration are outside these timers. A negative time saving means the incremental run was slower.
 
 For the fixture, split and decision checks alone, run `python3 -B -m unittest discover -s examples/python/distributed_experiment_dag -v`.

@@ -189,7 +189,7 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, MaxBytes+1))
 	if err != nil {
-		return err
+		return fmt.Errorf("cluster: reading RPC reply: %w", err)
 	}
 	var reply Response
 	if len(raw) > MaxBytes || Decode(raw, &reply) != nil || reply.JSONRPC != "2.0" ||

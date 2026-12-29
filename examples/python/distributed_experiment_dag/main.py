@@ -30,7 +30,7 @@ def require(condition, message):
 
 
 def worker():
-    from benchmarks.replica_pair import worker_client
+    from benchmarks.replica_group import worker_client
 
     # Control messages use stdin/stdout. Each process has its own slabd client.
     with worker_client() as client:
@@ -220,17 +220,21 @@ def run(pair):
         result = json.loads(final[VERDICT].value)
         require(result["winner"] == GBDT, result)
         warm_ms = prep_ms + score_ms
+        rejected_units = len(edit_blocks) + int(promotion_block == GBDT)
+        incident_units = len(rebuilt) + rejected_units
         return dict(workers=worker_count, blocked_by_edit=edit_blocks, blocked_by_promotion=promotion_block,
                     term_before=prior.leader_term, term_after=promoted.leader_term,
                     failover_ms=failover_ms, incident_ms=incident_ms,
                     retained_commits={s: final[s].commits for s in (SEAL, A, C)},
                     reused=[s for s, job in warm.items() if job["status"] == "hit"], rebuilt=rebuilt,
                     cold_units=len(cold), warm_units=len(rebuilt), cold_ms=cold_ms, warm_ms=warm_ms,
-                    saved_ms=cold_ms - warm_ms, before=old_verdict, after=result)
+                    rejected_units=rejected_units, incident_units=incident_units,
+                    saved_ms=cold_ms - warm_ms, incident_saved_ms=cold_ms - incident_ms,
+                    before=old_verdict, after=result)
 
 
 def main():
-    from benchmarks.replica_pair import ReplicaPair
+    from benchmarks.replica_group import ReplicaGroup
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tcp", action="store_true", help="use loopback HTTP instead of pipes")
@@ -238,7 +242,7 @@ def main():
     parser.add_argument("--json", action="store_true", help="print a machine-readable report")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="experiment-") as tmp:
-        with ReplicaPair(Path(tmp), tcp=args.tcp, race=args.race) as pair:
+        with ReplicaGroup(Path(tmp), tcp=args.tcp, race=args.race) as pair:
             r = run(pair)
     if args.json:
         print(json.dumps(r))
@@ -248,10 +252,12 @@ def main():
     print(f"100% reuse of {SEAL}, {A} and {C}. Rebuilt {', '.join(r['rebuilt'])}.")
     print(f"Verdict {r['before']['winner']} → {r['after']['winner']}. "
           f"Every result matched the cold rebuild. Final utilities {r['after']['utility']}.")
-    print(f"Work saved {r['cold_units'] - r['warm_units']}/{r['cold_units']} stage computations. "
-          f"Wall time saved {r['saved_ms']:+.2f} ms (cold {r['cold_ms']:.2f}, incremental {r['warm_ms']:.2f}).")
-    print(f"Incident total {r['incident_ms']:.2f} ms including three rejected computations "
-          f"and {r['failover_ms']:.2f} ms for failover and rejoin.")
+    print(f"Scheduled repair saved {r['cold_units'] - r['warm_units']}/{r['cold_units']} stage evaluations "
+          f"and {r['saved_ms']:+.2f} ms (cold {r['cold_ms']:.2f}, repair {r['warm_ms']:.2f}).")
+    print(f"Whole incident used {r['incident_units']} evaluations including {r['rejected_units']} rejected. "
+          f"Saved {r['cold_units'] - r['incident_units']}/{r['cold_units']} evaluations "
+          f"and {r['incident_saved_ms']:+.2f} ms against cold. "
+          f"Total {r['incident_ms']:.2f} ms including {r['failover_ms']:.2f} ms for failover and rejoin.")
 
 
 if __name__ == "__main__":

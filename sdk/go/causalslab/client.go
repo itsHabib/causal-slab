@@ -76,8 +76,9 @@ func (c *Client) exchange(ctx context.Context, method string, params, out any, r
 		if err == nil {
 			return nil
 		}
-		var fault *wire.RPCError
-		if errors.As(err, &fault) {
+		// Only a decoded refusal can establish that the write never ran.
+		// A transport error may wrap a similar-looking application error.
+		if fault, ok := err.(*wire.RPCError); ok {
 			if fault.Code == wire.NotPrimaryCode {
 				if fault.Message == "" {
 					// A malformed error must not authorize replay.
@@ -95,7 +96,7 @@ func (c *Client) exchange(ctx context.Context, method string, params, out any, r
 				return err
 			}
 		}
-		if errors.Is(err, wire.ErrRequestTooLarge) {
+		if err == wire.ErrRequestTooLarge {
 			return err
 		}
 		if !read {
@@ -182,7 +183,7 @@ func (c *Client) Register(ctx context.Context, id string, parents ...string) (Re
 
 // Link adds parent as an input to id. A new edge invalidates id and its consumers.
 func (c *Client) Link(ctx context.Context, id, parent string) (Receipt, error) {
-	return c.write(ctx, "epoch_link", map[string]string{"id": id, "parent": parent})
+	return c.write(ctx, "epoch_link", map[string]any{"id": id, "parent": parent})
 }
 
 type batchRequest struct {
