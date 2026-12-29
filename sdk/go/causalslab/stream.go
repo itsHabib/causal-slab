@@ -46,6 +46,17 @@ func Start(ctx context.Context, executable string, args ...string) (*Client, err
 func NewStream(in io.Reader, out io.Writer) *Client {
 	s := &stream{in: in, out: out, lines: bufio.NewScanner(in)}
 	s.lines.Buffer(make([]byte, 4096), wire.MaxBytes+1)
+	// ScanLines also accepts an unterminated token on EOF. A daemon killed
+	// during a reply has not finished the frame, even if it looks like JSON.
+	s.lines.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		if i := bytes.IndexByte(data, '\n'); i >= 0 {
+			return i + 1, data[:i], nil
+		}
+		if atEOF && len(data) > 0 {
+			return 0, nil, io.ErrUnexpectedEOF
+		}
+		return 0, nil, nil
+	})
 	rpc, err := NewClient("http://stdio.invalid", s)
 	if err != nil {
 		panic(err)

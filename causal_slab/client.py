@@ -1,6 +1,7 @@
 """A synchronous client for guarded commits on one trusted slabd authority."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 from dataclasses import dataclass
 import http.client
 import json
@@ -80,6 +81,7 @@ class Client:
         self._child = None
         self._closed = False
         self._streams = streams
+        self._stream_error = None
         self._http = None
         if streams is None:
             root = urlsplit(url)
@@ -97,8 +99,8 @@ class Client:
         client._child = child
         try:
             client.info()
-        except BaseException:
-            client.close()
+        except BaseException as exc:
+            client.__exit__(type(exc), exc, exc.__traceback__)
             raise
         return client
 
@@ -106,7 +108,25 @@ class Client:
         return self
 
     def __exit__(self, exc_type, exc, tb):
-        self.close()
+        try:
+            self.close()
+        except Exception as cleanup:
+            if exc is None:
+                raise
+            # Keep the primary exception, especially a write with a lost reply.
+            if hasattr(exc, "add_note"):
+                exc.add_note(f"closing slabd also failed: {cleanup}")
+
+    @staticmethod
+    def _wait(child):
+        try:
+            status = child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+            raise
+        if status:
+            raise subprocess.CalledProcessError(status, child.args)
 
     def close(self):
         """Close HTTP or an owned process. Supplied streams remain caller-owned."""
@@ -117,25 +137,19 @@ class Client:
             if self._http:
                 self._http.close()
             if self._child:
-                child = self._child
-                child.stdin.close()
-                child.stdout.close()
-                try:
-                    status = child.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    child.kill()
-                    child.wait()
-                    raise
-                if status:
-                    raise subprocess.CalledProcessError(status, child.args)
+                with ExitStack() as cleanup:
+                    cleanup.callback(self._wait, self._child)
+                    cleanup.callback(self._child.stdout.close)
+                    cleanup.callback(self._child.stdin.close)
 
     def _exchange(self, body: bytes) -> bytes:
         if self._streams:
             reader, writer = self._streams
-            writer.write(body + b"\n")
+            if writer.write(body + b"\n") != len(body) + 1:
+                raise OSError("short write to slabd")
             writer.flush()
             data = reader.readline(_LIMIT + 2)
-            if not data.endswith(b"\n"):
+            if len(data) > _LIMIT + 1 or not data.endswith(b"\n"):
                 raise EOFError("incomplete slabd reply")
             return data[:-1]
         self._http.request("POST", "/rpc", body, {"Content-Type": "application/json"})
@@ -158,16 +172,26 @@ class Client:
         with self._lock:
             if self._closed:
                 raise RuntimeError("client closed")
+            if self._stream_error is not None:
+                raise RuntimeError("slabd stream unusable") from self._stream_error
             for attempt in range(5):
                 try:
                     result = json.loads(self._exchange(body))
                     if (not isinstance(result, dict) or result.get("id") != 1 or result.get("jsonrpc") != "2.0"
                             or ("result" in result) == ("error" in result)):
                         raise ValueError("invalid JSON-RPC response")
+                    if "error" in result:
+                        fault = result["error"]
+                        if (not isinstance(fault, dict) or type(fault.get("code")) is not int
+                                or not isinstance(fault.get("message"), str)):
+                            raise ValueError("invalid JSON-RPC error")
                     break
                 except (OSError, EOFError, http.client.HTTPException, ValueError) as exc:
                     if self._http:
                         self._http.close()
+                    else:
+                        # A delayed reply must never acknowledge the next call.
+                        self._stream_error = exc
                     if not read:
                         raise UnknownOutcome(method) from exc
                     if not self._http or attempt == 4 or isinstance(exc, ValueError):

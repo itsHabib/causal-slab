@@ -125,6 +125,41 @@ class TransportTests(unittest.TestCase):
                 client.commit_if_fresh(observed, "item")
             self.assertEqual(conn.request.call_count, 3)
 
+    def test_late_ack_cannot_satisfy_a_different_request(self):
+        output = io.BytesIO()
+        reader = Mock()
+        delayed = b'{"jsonrpc":"2.0","id":1,"result":{"server_instance_epoch":1,"causal_epoch":1}}\n'
+        reader.readline.side_effect = [TimeoutError(), delayed]
+        with Client(streams=(reader, output)) as client:
+            with self.assertRaises(UnknownOutcome):
+                client.register("first")
+            with self.assertRaisesRegex(RuntimeError, "unusable"):
+                client.register("second")
+        self.assertEqual(reader.readline.call_count, 1)
+        self.assertEqual(len(output.getvalue().splitlines()), 1)
+
+    def test_short_write_and_malformed_fault_leave_outcome_unknown(self):
+        reader, writer = Mock(), Mock()
+        writer.write.return_value = 1
+        with Client(streams=(reader, writer)) as client:
+            with self.assertRaises(UnknownOutcome):
+                client.register("first")
+            reader.readline.assert_not_called()
+        with Client(streams=(io.BytesIO(b'{"jsonrpc":"2.0","id":1,"error":null}\n'), io.BytesIO())) as client:
+            with self.assertRaises(UnknownOutcome):
+                client.register("first")
+
+    def test_process_cleanup_preserves_unknown_outcome_and_reaps_child(self):
+        client = Client(streams=(io.BytesIO(), io.BytesIO()))
+        child = client._child = Mock()
+        child.stdin.close.side_effect = BrokenPipeError()
+        child.wait.return_value = -9
+        with self.assertRaises(UnknownOutcome):
+            with client:
+                client.register("lost")
+        child.stdout.close.assert_called_once()
+        child.wait.assert_called_once()
+
     def test_stream_errors_fail_closed(self):
         for line in (b"", b"{}\n", b'{"id":1,"jsonrpc":"2.0","result":[]}\n'):
             output = io.BytesIO()

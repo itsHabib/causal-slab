@@ -181,3 +181,18 @@ func TestStreamRejectsIncompleteReplies(t *testing.T) {
 		must(t, c.Close())
 	}
 }
+
+func TestStreamRejectsUnterminatedAckAndStopsWriting(t *testing.T) {
+	var requests bytes.Buffer
+	reply := `{"jsonrpc":"2.0","id":1,"result":{"server_instance_epoch":1,"causal_epoch":1}}`
+	c := slab.NewStream(strings.NewReader(reply), &requests)
+	defer c.Close()
+	for _, id := range []string{"first", "second"} {
+		if _, err := c.Register(context.Background(), id); !errors.Is(err, slab.ErrUnknownOutcome) {
+			t.Fatalf("%s: %v", id, err)
+		}
+	}
+	if strings.Count(requests.String(), "\n") != 1 {
+		t.Fatal(requests.String())
+	}
+}
