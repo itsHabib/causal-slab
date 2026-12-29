@@ -1,6 +1,6 @@
 # Causal Slab
 
-**Keep slow workers from publishing stale results.** Your service must accept 32-byte uploads. A worker compiles a test for that boundary. Someone accidentally lowers the limit to 31 bytes. A second worker catches the regression, then the old test finishes and overwrites the failure with a pass.
+**Keep slow workers from publishing stale results.** Your service must accept 32-byte uploads. A worker builds a test binary with the 32-byte limit compiled in. Someone accidentally lowers the limit to 31 bytes. A second worker tests the new code and reports a failure. Then the old binary finishes and overwrites that failure with a pass.
 
 Causal Slab gives those workers a shared dependency graph. Register what each result depends on, observe its versions before doing the work, then ask the Go daemon `slabd` to publish the result only if those versions still match. Changing the upload limit invalidates the checks that depend on it. Unrelated checks keep their results.
 
@@ -14,7 +14,7 @@ From the repository root, build the daemon with Go 1.22 or newer. The Python exa
 (cd sdk/go && CGO_ENABLED=0 go build -o ../../slabd ./cmd/slabd)
 ```
 
-Save either column in the repository root. Each starts a temporary daemon over pipes. The edit happens between the read and the attempted write.
+Save either column in the repository root. Each starts a temporary daemon over pipes and plays both workers. The new worker stores `FAIL` before the old worker tries to store `PASS`.
 
 <table>
 <thead><tr><th>Python · guard.py</th><th>Go · guard.go</th></tr></thead>
@@ -27,6 +27,8 @@ with Client.start("./slabd") as c:
 
     old = c.observe("test")
     c.invalidate("limit")
+    current = c.observe("test")
+    c.commit_if_fresh(current, "FAIL")
 
     try:
         c.commit_if_fresh(old, "PASS")
@@ -35,8 +37,6 @@ with Client.start("./slabd") as c:
     else:
         raise RuntimeError("stale result accepted")
 
-    current = c.observe("test")
-    c.commit_if_fresh(current, "FAIL")
     print(c.observe("test").value)</pre></td>
 <td valign="top"><pre lang="go">package main
 
@@ -65,16 +65,17 @@ func main() {
     check(err)
     _, err = c.Invalidate(ctx, "limit")
     check(err)
+    now, err := c.Observe(ctx, "test")
+    check(err)
+    _, err = c.CommitIfFresh(ctx, now, "FAIL")
+    check(err)
+
     _, err = c.CommitIfFresh(ctx, old, "PASS")
     if !errors.Is(err, slab.ErrStale) {
         panic(fmt.Sprint("expected stale, got ", err))
     }
     fmt.Println("Blocked stale PASS")
 
-    now, err := c.Observe(ctx, "test")
-    check(err)
-    _, err = c.CommitIfFresh(ctx, now, "FAIL")
-    check(err)
     result, err := c.Observe(ctx, "test")
     check(err)
     fmt.Println(result.Value)
@@ -87,7 +88,7 @@ python3 -B guard.py
 (cd sdk/go && CGO_ENABLED=0 go run ../../guard.go)
 ```
 
-Both print `Blocked stale PASS` and then `FAIL`. The verdicts here stand in for actual test runs. After a rejection, recompute from current inputs. Never attach a new observation to the old result. Run both snippets without saving files with `python3 -B scripts/check_quickstarts.py --epochs-only`.
+Both print `Blocked stale PASS` and then `FAIL`. The second line reads back the failure that survived the late write. The verdicts here stand in for actual test runs. After a rejection, recompute from current inputs. Never attach a new observation to the old result. Run both snippets without saving files with `python3 -B scripts/check_quickstarts.py --epochs-only`.
 
 ## See what the guard changes
 
@@ -97,7 +98,7 @@ Both print `Blocked stale PASS` and then `FAIL`. The verdicts here stand in for 
 | [Python quote guard](examples/python/live_risk_quote_guard) · `python3 -B examples/python/live_risk_quote_guard/main.py` | Synthetic ticks overtake a slow model and a queued quote. Only quotes for the latest tick enter the simulated book. |
 | [Crash test](docs/epoch-wal.md#reproduce-the-crash-test) · `python3 -B benchmarks/crash_torture_swarm.py` | Four Go and four Python processes make 3,200 decisions across five hard kills. Check stale writes, acknowledged mutations, torn tails and recovery times separately. |
 
-The timing measures one stale commit round trip on a local machine. It excludes compilation, network travel and syncing a successful write. [How to share a daemon, compact its log and handle uncertain writes](docs/epoch-wal.md).
+The timing measures one stale commit round trip on a local machine. It excludes compilation, network travel and syncing a successful write. Run the Go example with `go run . -max-rejection=1ms` to check that threshold on your machine. [How to share a daemon, compact its log and handle uncertain writes](docs/epoch-wal.md).
 
 ## Replay a short write
 

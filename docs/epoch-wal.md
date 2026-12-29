@@ -2,37 +2,56 @@
 
 Suppose one worker tests a change and another updates the source while the test runs. The first worker needs to know whether it can still post its verdict. Give both workers the **same** `slabd` address. The writer reports the edit. The test worker sends back the observation it took before compiling. The daemon checks and stores the result as one operation.
 
-## Run a durable authority
+## See what survives a restart
 
-Use Go 1.22+ on Linux, macOS or a supported BSD. From the repository root, choose a new dedicated file pair in a private directory. Keep the same ID, cluster, WAL and snapshot paths on restart.
+Build the daemon with Go 1.22+ on Linux, macOS or a supported BSD. Run the commands from the repository root.
 
 ```sh
 (cd sdk/go && CGO_ENABLED=0 go build -o ../../slabd ./cmd/slabd)
+```
+
+Run this with Python 3.10+. It launches the daemon twice using the same temporary write-ahead log (WAL) and snapshot. The first process saves a test result. A worker observes it immediately before shutdown. **No source changes** between that read and the attempted write.
+
+```python
+from tempfile import TemporaryDirectory
+from causal_slab import Client, StaleObservation
+
+with TemporaryDirectory() as state:
+    args = ("./slabd", "--id", "ci", "--wal", f"{state}/ci.wal",
+            "--snapshot", f"{state}/ci.snap", "--sync", "batch")
+    with Client.start(*args) as c:
+        c.register("limit")
+        c.register("build", "limit")
+        c.register("test", "build")
+        c.commit_if_fresh(c.observe("test"), "FAIL")
+        c.compact()
+        old = c.observe("test")
+
+    with Client.start(*args) as c:
+        current = c.observe("test")
+        assert current.fresh and current.value == "FAIL"
+        assert current.causal_epoch == old.causal_epoch
+        assert current.boot_gen == old.boot_gen + 1
+        try:
+            c.commit_if_fresh(old, "PASS")
+        except StaleObservation:
+            print("Blocked a write from the previous process")
+        else:
+            raise RuntimeError("old observation accepted")
+        c.invalidate("limit")
+        assert not c.observe("test").fresh
+        print("The restored edges still invalidate the test")
+```
+
+## Share a durable daemon
+
+For multiple processes, choose a new dedicated file pair in a private directory. Keep the same ID, cluster, WAL and snapshot paths on restart.
+
+```sh
 ./slabd --id ci --listen 127.0.0.1:8796 --wal ci.wal --snapshot ci.snap --sync batch
 ```
 
-In a second terminal at the repository root, try this with Python 3.10+.
-
-```python
-from causal_slab import Client, StaleObservation
-
-with Client("http://127.0.0.1:8796") as c:
-    c.register("limit")
-    c.register("build", "limit")
-    c.register("test", "build")
-    old = c.observe("test")
-    c.invalidate("limit")
-    try:
-        c.commit_if_fresh(old, "PASS")
-    except StaleObservation:
-        print("Run the test again")
-    print(c.info())
-    print(c.compact())
-```
-
-Restart the daemon with the same flags. Read `c.batch_observe("limit", "build", "test")` on a new connection. The node epochs and edges survived. The boot generation advanced, so even a previously current observation will fail if you submit it now.
-
-For Go, import `github.com/itsHabib/causal-slab/sdk/go/causalslab` and connect with `causalslab.NewClient("http://127.0.0.1:8796", nil)`. The [README](../README.md#try-the-same-race-in-python-and-go) uses a private `--stdio` subprocess instead. Both transports call the same JSON-RPC dispatcher. Standard input takes one request per line and has no peer polling.
+In Python, connect with `Client("http://127.0.0.1:8796")`. In Go, import `github.com/itsHabib/causal-slab/sdk/go/causalslab` and use `causalslab.NewClient("http://127.0.0.1:8796", nil)`. Both transports call the same JSON-RPC dispatcher. The [README examples](../README.md#try-the-same-race-in-python-and-go) use private `--stdio` subprocesses. Standard input takes one request per line and has no peer polling.
 
 **Keep this service private.** It trusts callers. Anyone who can reach it can read, modify or compact the graph. Files contain plaintext IDs and values. Use protected transport between machines. The file lock excludes competing writers on the same WAL. Never run independent authorities against copies of the files and assume they coordinate.
 
@@ -42,7 +61,7 @@ For Go, import `github.com/itsHabib/causal-slab/sdk/go/causalslab` and connect w
 2. Observe a target **before** reading external inputs. For data already held in the graph, read the inputs and target together with `BatchObserve`. Only use a cached `value` when `fresh` is true. A worker can also compute a new result directly from the sources.
 3. Tell the daemon about every source change. Committing a new value advances that node, clears downstream values and increments each affected epoch once. `Invalidate` does the same without publishing a replacement. An edit that the daemon never sees cannot invalidate anything. Coordinate external source changes and reads in the application.
 4. Submit the original observation and computed result. The server compares the instance ID, boot generation, target epoch and exact direct parent epoch map under the write lock. Each parent epoch includes transitive upstream changes. The first successful commit consumes its observation. Independent branches stay valid.
-5. Handle `ErrStale` or `StaleObservation` by discarding the work. A disconnect during a write is different. For `ErrUnknownOutcome` or `UnknownOutcome`, inspect the target again. Include a unique operation ID in the value if you need to recognize it. A later edit can already have superseded that value. Keep an application ledger if you need historical proof. HTTP reads can reconnect automatically. Neither SDK retries a mutation or swaps in a new observation.
+5. Handle `ErrStale` or `StaleObservation` by discarding the work. A disconnect during a write is different. For `ErrUnknownOutcome` or `UnknownOutcome`, inspect the target again. Include a unique operation ID in the value if you need to recognize it. A later edit can already have superseded that value. Keep an application ledger if you need historical proof. HTTP reads can reconnect automatically. Neither SDK retries a mutation or swaps in a new observation. After a stream transport failure, open a new stream before reading the target.
 
 The atomic boundary is publication **inside this daemon**. An external database or queue needs its own conditional write or a common serialization point. The [simulated quote book](../examples/python/live_risk_quote_guard/main.py) holds one lock across feed updates and final check plus insertion.
 
@@ -60,9 +79,9 @@ Use `POST /rpc` with `Content-Type: application/json` and a JSON-RPC 2.0 request
 | `epoch_info` | Empty object | Instance, generation, frontier, node count, recovery nanoseconds and discarded tail bytes |
 | `epoch_compact` | Empty object | Current info after publishing the snapshot and rotating the segment |
 
-An observation has `id`, `instance_id`, `boot_gen`, `causal_epoch`, `inputs`, `commits`, `fresh` and `value`. A receipt has `server_instance_epoch` (the graph mutation count) and `causal_epoch` (the target version). A boot advances `boot_gen` separately. A random `instance_id` also fences a different process with an equal generation. Error `-32004` rejects a stale guard. Storage errors use `-32005` and stop the epoch store until recovery.
+An observation has `id`, `instance_id`, `boot_gen`, `causal_epoch`, `inputs`, `commits`, `fresh` and `value`. A receipt has `server_instance_epoch` (the graph mutation count) and `causal_epoch` (the target version). A boot advances `boot_gen` separately. A random `instance_id` also fences a different process with an equal generation. Error `-32004` rejects a stale guard. Storage errors use `-32005` and stop graph operations, fact reads and writes, and routing until recovery.
 
-A graph holds up to 4,096 nodes with up to 32 direct inputs each. IDs use the cluster's accepted syntax and at most 128 UTF-8 bytes. Results are at most 4,096 UTF-8 bytes. Split large observation batches to stay within the 8 MiB wire limit.
+A graph holds up to 4,096 nodes with up to 32 direct inputs each. IDs use the cluster's accepted syntax and at most 128 UTF-8 bytes. Results are at most 4,096 UTF-8 bytes. Keep each observation batch within the 8 MiB wire limit. Separate batches can see different versions, so read all inputs for one decision together.
 
 The original `observe`, `rule_out` and `gossip` methods keep their original meanings. With `--wal`, the replicated state and vector also survive restart. A change to a winning record invalidates a matching registered input and its dependents. Graphs and conditional results stay local to their authority. Cache estimates and routing leases start cold. The older `--journal` supports the fact journal and recorder and cannot be combined with `--wal`. Without `--wal` the epoch graph is in memory.
 
@@ -86,6 +105,6 @@ python3 -B benchmarks/crash_torture_swarm.py --sync always
 python3 -B -m unittest discover -s tests -p test_slabd_epochs.py
 ```
 
-Four Go and four Python processes each make 400 decisions over the existing 256-node swarm fixture. A seeded relay orders requests over pipes. Exactly five times it holds eight in-flight results, races a separately identified write against `SIGKILL`, appends 1–37 bytes of garbage or partial frames and restarts the actual daemon. The unconfirmed write may be absent or present exactly once. Worker decisions and cut positions are reproducible. OS scheduling determines the fate of each unconfirmed write.
+Four Go and four Python processes each make 400 decisions over the existing 256-node swarm fixture. A seeded relay orders requests over pipes. This serializes daemon calls. The Go tests exercise concurrent writers and groups that share a sync. Exactly five times it holds eight in-flight results, races a separately identified write against `SIGKILL`, appends 1–37 bytes of garbage or partial frames and restarts the actual daemon. The unconfirmed write may be absent or present exactly once. Worker decisions and cut positions are reproducible. OS scheduling determines the fate of each unconfirmed write.
 
 The supervisor independently propagates changes in topological order. It compares every observation, ordered operation payload, edge, counter, result and acknowledged frontier, including a final reopen after the last kill. It requires typed stale rejections, successful unrelated work, five clean restarts and **each** daemon recovery below 10 ms. The timer includes log open, checkpoint restore, replay, tail repair and syncing the boot fence. `process_to_info_ms` separately includes launching the executable and getting a reply. This tests process death and injected tails on the machine running it. It does not simulate loss of power or guarantee a latency on other storage.

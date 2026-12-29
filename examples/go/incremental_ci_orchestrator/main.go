@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -260,6 +261,8 @@ func demo(ctx context.Context, dir string) (rep report, err error) {
 }
 
 func run() error {
+	maxRejection := flag.Duration("max-rejection", 0, "fail if the stale commit round trip reaches this duration (0 only reports it)")
+	flag.Parse()
 	dir, err := os.MkdirTemp("", "slab-ci-")
 	if err != nil {
 		return err
@@ -274,6 +277,9 @@ func run() error {
 	fmt.Printf("%d workers. Declined an obsolete PASS for test/upload in %s (commit round trip).\n", workers, rep.rejected)
 	fmt.Printf("Reused %d/%d jobs (%.1f%%). Reran %s. TestLimit caught the 32 → 31 regression.\n",
 		rep.skipped, len(rep.verdicts), 100*float64(rep.skipped)/float64(len(rep.verdicts)), strings.Join(rep.rerun, ", "))
+	if *maxRejection > 0 && rep.rejected >= *maxRejection {
+		return fmt.Errorf("stale commit took %s, expected under %s", rep.rejected, *maxRejection)
+	}
 	return nil
 }
 

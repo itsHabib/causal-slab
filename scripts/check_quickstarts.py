@@ -27,7 +27,15 @@ def check_epochs(root, blocks, env):
         output = subprocess.check_output(cmd, cwd=cwd, env=env, text=True, timeout=120)
         if output.splitlines() != ["Blocked stale PASS", "FAIL"]:
             raise ValueError(f"Unexpected result from {cmd}: {output}")
-    print("Python and Go both blocked the stale pass and published the current failure")
+    print("Python and Go both preserved the failure when the stale pass arrived")
+    guide = (ROOT / "docs/epoch-wal.md").read_text(encoding="utf-8")
+    restart, = re.findall(r"```python\n(.*?)```", guide, re.S)
+    output = subprocess.check_output([sys.executable, "-B", "-c", restart], cwd=root, env=env,
+                                     text=True, timeout=30)
+    if output.splitlines() != ["Blocked a write from the previous process",
+                               "The restored edges still invalidate the test"]:
+        raise ValueError(f"Unexpected recovery result: {output}")
+    print("The saved verdict and edges survived a restart and the old observation expired")
 
 
 def main():
