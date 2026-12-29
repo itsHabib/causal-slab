@@ -24,6 +24,7 @@ import (
 type config struct {
 	node     cluster.Config
 	listen   string
+	stdio    bool
 	clients  map[string]*cluster.Client
 	interval time.Duration
 	timeout  time.Duration
@@ -39,6 +40,10 @@ func parseArgs(args []string, output io.Writer, transport http.RoundTripper) (co
 	fs.StringVar(&c.node.Cluster, "cluster", "default", "replication group")
 	fs.StringVar(&peers, "peers", "", "comma-separated host:port or id=http://host:port peers")
 	fs.StringVar(&c.node.Journal, "journal", "", "dedicated local journal file (default: memory only)")
+	fs.StringVar(&c.node.WAL, "wal", "", "dedicated CRC32C epoch and fact log")
+	fs.StringVar(&c.node.Snapshot, "snapshot", "", "atomic checkpoint file for epoch_compact (requires --wal)")
+	fs.StringVar(&c.node.Sync, "sync", "always", "WAL sync policy: always or batch")
+	fs.BoolVar(&c.stdio, "stdio", false, "serve newline-delimited JSON-RPC on stdin/stdout instead of TCP")
 	fs.IntVar(&c.node.SlotsPerWorker, "slots", 4, "concurrent reservations per worker")
 	fs.IntVar(&c.node.CachePages, "cache-pages", 4096, "estimated resident 64-token blocks per worker")
 	fs.DurationVar(&c.node.LeaseTTL, "lease-ttl", 30*time.Second, "abandon uncompleted reservations after this duration")
@@ -50,6 +55,13 @@ func parseArgs(args []string, output io.Writer, transport http.RoundTripper) (co
 	if fs.NArg() != 0 || c.interval <= 0 || c.timeout <= 0 || c.node.LeaseTTL <= 0 ||
 		c.node.SlotsPerWorker < 1 || c.node.CachePages < 1 {
 		return c, errors.New("expected flags only, positive durations and positive capacities")
+	}
+	if c.stdio && peers != "" {
+		return c, errors.New("--stdio cannot poll peers")
+	}
+	if c.node.WAL == "" && c.node.Snapshot != "" || c.node.WAL != "" && c.node.Journal != "" ||
+		c.node.Sync != "batch" && c.node.Sync != "always" {
+		return c, errors.New("use --wal with optional --snapshot and --sync=always|batch, or --journal")
 	}
 	if _, _, err := net.SplitHostPort(c.listen); err != nil {
 		return c, err
@@ -180,6 +192,12 @@ func run() (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, node.Close()) }()
+	if c.stdio {
+		return node.ServeJSON(struct {
+			io.Reader
+			io.Writer
+		}{os.Stdin, os.Stdout})
+	}
 	ln, err := net.Listen("tcp", c.listen)
 	if err != nil {
 		return err

@@ -24,7 +24,7 @@ func TestDaemonFlags(t *testing.T) {
 	if _, err := parseArgs([]string{"--help"}, &help, nil); !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("help: %v", err)
 	}
-	for _, flag := range []string{"-listen", "-peers", "-journal"} {
+	for _, flag := range []string{"-listen", "-peers", "-journal", "-wal", "-snapshot", "-sync", "-stdio"} {
 		if !strings.Contains(help.String(), flag) {
 			t.Fatalf("missing flag %s", flag)
 		}
@@ -37,6 +37,7 @@ func TestDaemonFlags(t *testing.T) {
 		t.Fatalf("bad config: %+v %v", c, err)
 	}
 	for _, args := range [][]string{
+		{"--wal", "a", "--journal", "b"}, {"--snapshot", "s"}, {"--sync", "later"}, {"--peers", "x:222", "--stdio"},
 		{"--interval", "0"}, {"--timeout", "-2s"}, {"--listen", "host"},
 		{"--peers", "a=http://one,a=http://two"}, {"--peers", "bad://host"},
 		{"--id", "same", "--peers", "same=other:8002"}, {"extra"},

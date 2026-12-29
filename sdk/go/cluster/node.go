@@ -18,6 +18,9 @@ type Config struct {
 	Cluster        string // default "default"
 	Peers          []string
 	Journal        string        // optional, one dedicated file per node
+	WAL            string        // optional, local durable epochs and replicated facts
+	Snapshot       string        // optional atomic checkpoint for WAL compaction
+	Sync           string        // "always" (default) or "batch"
 	SlotsPerWorker int           // default 4
 	CachePages     int           // per worker, default 4096
 	LeaseTTL       time.Duration // default 30s
@@ -32,6 +35,7 @@ type Node struct {
 	state     State
 	stateJSON json.RawMessage
 	journal   *ecs.Slab
+	epochs    *epochStore
 	pool      *workerPool
 	closed    bool
 }
@@ -64,6 +68,9 @@ func NewNode(c Config) (*Node, error) {
 		id: c.ID, pool: pool,
 		state: State{Cluster: c.Cluster, Clock: Vector{}, Records: map[string]Record{}},
 	}
+	if c.Journal != "" && (c.WAL != "" || c.Snapshot != "") {
+		return nil, errors.New("cluster: choose --journal or --wal")
+	}
 	if c.Journal != "" {
 		n.journal, err = ecs.Open(c.Journal)
 		if err != nil {
@@ -73,7 +80,15 @@ func NewNode(c Config) (*Node, error) {
 			return nil, errors.Join(err, n.journal.Close())
 		}
 	}
-	if err := n.cacheStateJSON(n.state); err != nil {
+	n.epochs, err = openEpochs(c, n.state)
+	if err == nil {
+		n.state = n.epochs.graph.Facts
+		err = n.cacheStateJSON(n.state)
+	}
+	if err != nil {
+		if n.epochs != nil {
+			err = errors.Join(err, n.epochs.close())
+		}
 		if n.journal != nil {
 			return nil, errors.Join(err, n.journal.Close())
 		}
@@ -247,6 +262,11 @@ func (n *Node) commit(next State) error {
 	if err := n.persist(next); err != nil {
 		return err
 	}
+	// Replicated writes invalidate registered inputs in the same WAL barrier
+	// as the vector and winning records. The old journal remains independent.
+	if _, err = n.epochs.write(change{kind: factState, value: string(rawState)}, nil, &next); err != nil {
+		return err
+	}
 	n.state = next
 	n.stateJSON = rawState
 	n.pool.advance(next.Clock)
@@ -353,8 +373,9 @@ func (n *Node) Close() error {
 	}
 	n.closed = true
 	n.pool.close()
+	epochErr := n.epochs.close()
 	if n.journal == nil {
-		return nil
+		return epochErr
 	}
-	return errors.Join(n.flush(), n.journal.Close())
+	return errors.Join(epochErr, n.flush(), n.journal.Close())
 }

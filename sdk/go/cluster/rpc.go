@@ -2,59 +2,34 @@ package cluster
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
 	"unicode/utf8"
+
+	"github.com/itsHabib/causal-slab/sdk/go/internal/wire"
 )
 
-const maxRPCBytes = 8 << 20
+const maxRPCBytes = wire.MaxBytes
 
 // RPCError carries a JSON-RPC 2.0 error. Application errors use -320xx.
-type RPCError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-}
+type RPCError = wire.RPCError
 
-func (e *RPCError) Error() string { return e.Message }
-
-type request struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Method  string          `json:"method"`
-	Params  json.RawMessage `json:"params,omitempty"`
-}
-
-type response struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id"`
-	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *RPCError       `json:"error,omitempty"`
-}
-
-func decodeJSON(raw []byte, v any) error {
-	if !utf8.Valid(raw) || !json.Valid(raw) {
-		return errors.New("cluster: malformed JSON")
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	return d.Decode(v)
-}
+func decodeJSON(raw []byte, v any) error { return wire.Decode(raw, v) }
 
 func validRPCID(id json.RawMessage) bool {
 	return len(id) == 0 || string(id) == "null" || id[0] == '"' || id[0] == '-' || id[0] >= '0' && id[0] <= '9'
 }
 
 func encodeResponse(id json.RawMessage, result any, failure *RPCError) []byte {
-	r := response{JSONRPC: "2.0", ID: id, Error: failure}
+	r := wire.Response{JSONRPC: "2.0", ID: id, Error: failure}
 	if failure == nil {
 		var err error
 		r.Result, err = json.Marshal(result)
 		if err != nil {
-			r.Error = &RPCError{-32603, "Internal error"}
+			r.Error = &RPCError{Code: -32603, Message: "Internal error"}
 		}
 	}
 	// ID came from a validated request. The other fields are plain JSON.
@@ -66,11 +41,11 @@ func encodeResponse(id json.RawMessage, result any, failure *RPCError) []byte {
 // notification is applied but produces no reply. Batches are not supported.
 func (n *Node) HandleRPC(raw []byte) []byte {
 	if len(raw) > maxRPCBytes || !utf8.Valid(raw) || !json.Valid(raw) {
-		return encodeResponse(nil, nil, &RPCError{-32700, "Parse error"})
+		return encodeResponse(nil, nil, &RPCError{Code: -32700, Message: "Parse error"})
 	}
-	var r request
+	var r wire.Request
 	if err := decodeJSON(raw, &r); err != nil || r.JSONRPC != "2.0" || r.Method == "" || !validRPCID(r.ID) {
-		return encodeResponse(nil, nil, &RPCError{-32600, "Invalid Request"})
+		return encodeResponse(nil, nil, &RPCError{Code: -32600, Message: "Invalid Request"})
 	}
 	if len(r.ID) == 0 && r.Method == "route" {
 		// A notification cannot receive a ticket to release the reservation.
@@ -94,7 +69,7 @@ func (n *Node) HandleRPC(raw []byte) []byte {
 		case errors.Is(err, ErrNoWorker):
 			code = -32003
 		}
-		rpc = &RPCError{code, err.Error()}
+		rpc = &RPCError{Code: code, Message: err.Error()}
 	}
 	return encodeResponse(r.ID, nil, rpc)
 }
@@ -119,7 +94,7 @@ func (n *Node) rawEnvelope(s json.RawMessage) rawEnvelope {
 }
 
 func (n *Node) dispatch(method string, params json.RawMessage) (any, error) {
-	invalid := &RPCError{-32602, "Invalid params"}
+	invalid := &RPCError{Code: -32602, Message: "Invalid params"}
 	if len(params) == 0 {
 		params = json.RawMessage("{}")
 	}
@@ -213,7 +188,7 @@ func (n *Node) dispatch(method string, params json.RawMessage) (any, error) {
 		}
 		return true, n.MarkDown(p.Worker)
 	default:
-		return nil, &RPCError{-32601, "Method not found"}
+		return n.epochRPC(method, params)
 	}
 }
 
