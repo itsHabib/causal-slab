@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RUN = ROOT / "benchmarks/swarm_16_agents"
 GUIDE = ROOT / "docs/REAL-WORLD-PROBLEMS.md"
-DEFAULT_OUT = Path("/Volumes") / "MH-LocalWork" / "ftl-ai-studio/today/show/causal-slab-v1/index.html"
+DEFAULT_OUT = ROOT / "build" / "swarm" / "index.html"
 START = "<!-- SWARM_16_BENCHMARK_TABLE_START -->"
 END = "<!-- SWARM_16_BENCHMARK_TABLE_END -->"
 NAMES = {"naive": "Naive Shared Context", "full_reverify": "Full Cache-Bust",
