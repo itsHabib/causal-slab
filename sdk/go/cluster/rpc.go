@@ -99,10 +99,23 @@ func (n *Node) HandleRPC(raw []byte) []byte {
 	return encodeResponse(r.ID, nil, rpc)
 }
 
+type rawEnvelope struct {
+	Node  string          `json:"node"`
+	Boot  string          `json:"boot,omitempty"`
+	Ready bool            `json:"ready"`
+	State json.RawMessage `json:"state"`
+}
+
 func (n *Node) envelope(s State) Envelope {
 	n.pool.mu.Lock()
 	defer n.pool.mu.Unlock()
 	return Envelope{Node: n.id, Boot: n.pool.boot, Ready: n.pool.members[n.id].online, State: s}
+}
+
+func (n *Node) rawEnvelope(s json.RawMessage) rawEnvelope {
+	n.pool.mu.Lock()
+	defer n.pool.mu.Unlock()
+	return rawEnvelope{Node: n.id, Boot: n.pool.boot, Ready: n.pool.members[n.id].online, State: s}
 }
 
 func (n *Node) dispatch(method string, params json.RawMessage) (any, error) {
@@ -135,6 +148,18 @@ func (n *Node) dispatch(method string, params json.RawMessage) (any, error) {
 		}
 		clock, err := n.RuleOut(p.ID, p.Description, p.FalsifyingTrace)
 		return map[string]Vector{"clock": clock}, err
+	case "clock":
+		var p struct {
+			Floor Vector `json:"min_clock"`
+		}
+		if decodeJSON(params, &p) != nil {
+			return nil, invalid
+		}
+		clock, err := n.Clock(p.Floor)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"node": n.id, "clock": clock}, nil
 	case "state":
 		var p struct {
 			Floor Vector `json:"min_clock"`
@@ -142,8 +167,11 @@ func (n *Node) dispatch(method string, params json.RawMessage) (any, error) {
 		if decodeJSON(params, &p) != nil {
 			return nil, invalid
 		}
-		s, err := n.Snapshot(p.Floor)
-		return n.envelope(s), err
+		raw, err := n.snapshotRaw(p.Floor)
+		if err != nil {
+			return nil, err
+		}
+		return n.rawEnvelope(raw), nil
 	case "gossip":
 		var p State
 		if decodeJSON(params, &p) != nil {

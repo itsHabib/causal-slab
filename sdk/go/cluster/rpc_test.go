@@ -305,3 +305,23 @@ func TestWorkerResetBetweenTwoSuccessfulPolls(t *testing.T) {
 		t.Fatalf("expected a cold worker after reset: %+v", next)
 	}
 }
+
+func TestClockRPCFencing(t *testing.T) {
+	a := newNode(t, cluster.Config{ID: "a"})
+	c, _ := client(t, a)
+	ctx := context.Background()
+	floor := observe(t, a, "probe:0", "ok")
+	var got struct {
+		Node  string         `json:"node"`
+		Clock cluster.Vector `json:"clock"`
+	}
+	check(t, c.Call(ctx, "clock", map[string]any{"min_clock": floor}, &got))
+	if got.Node != "a" || !got.Clock.Covers(floor) {
+		t.Fatalf("unexpected clock reply: %+v", got)
+	}
+	ahead := cluster.Vector{"a": floor["a"] + 1}
+	var rpcErr *cluster.RPCError
+	if err := c.Call(ctx, "clock", map[string]any{"min_clock": ahead}, &got); !errors.As(err, &rpcErr) || rpcErr.Code != -32001 {
+		t.Fatalf("expected -32001 behind fence, got %v", err)
+	}
+}

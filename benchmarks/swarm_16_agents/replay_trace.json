@@ -1,0 +1,6048 @@
+{
+  "seed": 20261229,
+  "topology": {
+    "nodes": [
+      {
+        "id": "fact:000",
+        "service": "auth",
+        "label": "health",
+        "requires": []
+      },
+      {
+        "id": "fact:001",
+        "service": "auth",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:002",
+        "service": "auth",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:003",
+        "service": "auth",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:004",
+        "service": "auth",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:005",
+        "service": "auth",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:006",
+        "service": "auth",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:007",
+        "service": "auth",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:008",
+        "service": "billing",
+        "label": "health",
+        "requires": []
+      },
+      {
+        "id": "fact:009",
+        "service": "billing",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:010",
+        "service": "billing",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:011",
+        "service": "billing",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:012",
+        "service": "billing",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:013",
+        "service": "billing",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:014",
+        "service": "billing",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:015",
+        "service": "billing",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:016",
+        "service": "checkout",
+        "label": "health",
+        "requires": []
+      },
+      {
+        "id": "fact:017",
+        "service": "checkout",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:018",
+        "service": "checkout",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:019",
+        "service": "checkout",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:020",
+        "service": "checkout",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:021",
+        "service": "checkout",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:022",
+        "service": "checkout",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:023",
+        "service": "checkout",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:024",
+        "service": "search",
+        "label": "health",
+        "requires": []
+      },
+      {
+        "id": "fact:025",
+        "service": "search",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:026",
+        "service": "search",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:027",
+        "service": "search",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:028",
+        "service": "search",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:029",
+        "service": "search",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:030",
+        "service": "search",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:031",
+        "service": "search",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:032",
+        "service": "cache",
+        "label": "health",
+        "requires": []
+      },
+      {
+        "id": "fact:033",
+        "service": "cache",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:034",
+        "service": "cache",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:035",
+        "service": "cache",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:036",
+        "service": "cache",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:037",
+        "service": "cache",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:038",
+        "service": "cache",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:039",
+        "service": "cache",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:040",
+        "service": "queue",
+        "label": "health",
+        "requires": []
+      },
+      {
+        "id": "fact:041",
+        "service": "queue",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:042",
+        "service": "queue",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:043",
+        "service": "queue",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:044",
+        "service": "queue",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:045",
+        "service": "queue",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:046",
+        "service": "queue",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:047",
+        "service": "queue",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:048",
+        "service": "deploy",
+        "label": "health",
+        "requires": []
+      },
+      {
+        "id": "fact:049",
+        "service": "deploy",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:050",
+        "service": "deploy",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:051",
+        "service": "deploy",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:052",
+        "service": "deploy",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:053",
+        "service": "deploy",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:054",
+        "service": "deploy",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:055",
+        "service": "deploy",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:056",
+        "service": "telemetry",
+        "label": "health",
+        "requires": []
+      },
+      {
+        "id": "fact:057",
+        "service": "telemetry",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:058",
+        "service": "telemetry",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:059",
+        "service": "telemetry",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:060",
+        "service": "telemetry",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:061",
+        "service": "telemetry",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:062",
+        "service": "telemetry",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "fact:063",
+        "service": "telemetry",
+        "label": "probe",
+        "requires": []
+      },
+      {
+        "id": "claim:000",
+        "service": "auth",
+        "label": "diagnosis",
+        "requires": [
+          0
+        ]
+      },
+      {
+        "id": "claim:001",
+        "service": "auth",
+        "label": "diagnosis",
+        "requires": [
+          0,
+          1
+        ]
+      },
+      {
+        "id": "claim:002",
+        "service": "auth",
+        "label": "diagnosis",
+        "requires": [
+          0,
+          2
+        ]
+      },
+      {
+        "id": "claim:003",
+        "service": "auth",
+        "label": "diagnosis",
+        "requires": [
+          0,
+          3
+        ]
+      },
+      {
+        "id": "claim:004",
+        "service": "auth",
+        "label": "diagnosis",
+        "requires": [
+          0,
+          4
+        ]
+      },
+      {
+        "id": "claim:005",
+        "service": "auth",
+        "label": "diagnosis",
+        "requires": [
+          0,
+          5
+        ]
+      },
+      {
+        "id": "claim:006",
+        "service": "auth",
+        "label": "diagnosis",
+        "requires": [
+          0,
+          6
+        ]
+      },
+      {
+        "id": "claim:007",
+        "service": "auth",
+        "label": "diagnosis",
+        "requires": [
+          0,
+          7
+        ]
+      },
+      {
+        "id": "claim:008",
+        "service": "billing",
+        "label": "diagnosis",
+        "requires": [
+          8
+        ]
+      },
+      {
+        "id": "claim:009",
+        "service": "billing",
+        "label": "diagnosis",
+        "requires": [
+          8,
+          9
+        ]
+      },
+      {
+        "id": "claim:010",
+        "service": "billing",
+        "label": "diagnosis",
+        "requires": [
+          8,
+          10
+        ]
+      },
+      {
+        "id": "claim:011",
+        "service": "billing",
+        "label": "diagnosis",
+        "requires": [
+          8,
+          11
+        ]
+      },
+      {
+        "id": "claim:012",
+        "service": "billing",
+        "label": "diagnosis",
+        "requires": [
+          8,
+          12
+        ]
+      },
+      {
+        "id": "claim:013",
+        "service": "billing",
+        "label": "diagnosis",
+        "requires": [
+          8,
+          13
+        ]
+      },
+      {
+        "id": "claim:014",
+        "service": "billing",
+        "label": "diagnosis",
+        "requires": [
+          8,
+          14
+        ]
+      },
+      {
+        "id": "claim:015",
+        "service": "billing",
+        "label": "diagnosis",
+        "requires": [
+          8,
+          15
+        ]
+      },
+      {
+        "id": "claim:016",
+        "service": "checkout",
+        "label": "diagnosis",
+        "requires": [
+          16
+        ]
+      },
+      {
+        "id": "claim:017",
+        "service": "checkout",
+        "label": "diagnosis",
+        "requires": [
+          16,
+          17
+        ]
+      },
+      {
+        "id": "claim:018",
+        "service": "checkout",
+        "label": "diagnosis",
+        "requires": [
+          16,
+          18
+        ]
+      },
+      {
+        "id": "claim:019",
+        "service": "checkout",
+        "label": "diagnosis",
+        "requires": [
+          16,
+          19
+        ]
+      },
+      {
+        "id": "claim:020",
+        "service": "checkout",
+        "label": "diagnosis",
+        "requires": [
+          16,
+          20
+        ]
+      },
+      {
+        "id": "claim:021",
+        "service": "checkout",
+        "label": "diagnosis",
+        "requires": [
+          16,
+          21
+        ]
+      },
+      {
+        "id": "claim:022",
+        "service": "checkout",
+        "label": "diagnosis",
+        "requires": [
+          16,
+          22
+        ]
+      },
+      {
+        "id": "claim:023",
+        "service": "checkout",
+        "label": "diagnosis",
+        "requires": [
+          16,
+          23
+        ]
+      },
+      {
+        "id": "claim:024",
+        "service": "search",
+        "label": "diagnosis",
+        "requires": [
+          24
+        ]
+      },
+      {
+        "id": "claim:025",
+        "service": "search",
+        "label": "diagnosis",
+        "requires": [
+          24,
+          25
+        ]
+      },
+      {
+        "id": "claim:026",
+        "service": "search",
+        "label": "diagnosis",
+        "requires": [
+          24,
+          26
+        ]
+      },
+      {
+        "id": "claim:027",
+        "service": "search",
+        "label": "diagnosis",
+        "requires": [
+          24,
+          27
+        ]
+      },
+      {
+        "id": "claim:028",
+        "service": "search",
+        "label": "diagnosis",
+        "requires": [
+          24,
+          28
+        ]
+      },
+      {
+        "id": "claim:029",
+        "service": "search",
+        "label": "diagnosis",
+        "requires": [
+          24,
+          29
+        ]
+      },
+      {
+        "id": "claim:030",
+        "service": "search",
+        "label": "diagnosis",
+        "requires": [
+          24,
+          30
+        ]
+      },
+      {
+        "id": "claim:031",
+        "service": "search",
+        "label": "diagnosis",
+        "requires": [
+          24,
+          31
+        ]
+      },
+      {
+        "id": "claim:032",
+        "service": "cache",
+        "label": "diagnosis",
+        "requires": [
+          32
+        ]
+      },
+      {
+        "id": "claim:033",
+        "service": "cache",
+        "label": "diagnosis",
+        "requires": [
+          32,
+          33
+        ]
+      },
+      {
+        "id": "claim:034",
+        "service": "cache",
+        "label": "diagnosis",
+        "requires": [
+          32,
+          34
+        ]
+      },
+      {
+        "id": "claim:035",
+        "service": "cache",
+        "label": "diagnosis",
+        "requires": [
+          32,
+          35
+        ]
+      },
+      {
+        "id": "claim:036",
+        "service": "cache",
+        "label": "diagnosis",
+        "requires": [
+          32,
+          36
+        ]
+      },
+      {
+        "id": "claim:037",
+        "service": "cache",
+        "label": "diagnosis",
+        "requires": [
+          32,
+          37
+        ]
+      },
+      {
+        "id": "claim:038",
+        "service": "cache",
+        "label": "diagnosis",
+        "requires": [
+          32,
+          38
+        ]
+      },
+      {
+        "id": "claim:039",
+        "service": "cache",
+        "label": "diagnosis",
+        "requires": [
+          32,
+          39
+        ]
+      },
+      {
+        "id": "claim:040",
+        "service": "queue",
+        "label": "diagnosis",
+        "requires": [
+          40
+        ]
+      },
+      {
+        "id": "claim:041",
+        "service": "queue",
+        "label": "diagnosis",
+        "requires": [
+          40,
+          41
+        ]
+      },
+      {
+        "id": "claim:042",
+        "service": "queue",
+        "label": "diagnosis",
+        "requires": [
+          40,
+          42
+        ]
+      },
+      {
+        "id": "claim:043",
+        "service": "queue",
+        "label": "diagnosis",
+        "requires": [
+          40,
+          43
+        ]
+      },
+      {
+        "id": "claim:044",
+        "service": "queue",
+        "label": "diagnosis",
+        "requires": [
+          40,
+          44
+        ]
+      },
+      {
+        "id": "claim:045",
+        "service": "queue",
+        "label": "diagnosis",
+        "requires": [
+          40,
+          45
+        ]
+      },
+      {
+        "id": "claim:046",
+        "service": "queue",
+        "label": "diagnosis",
+        "requires": [
+          40,
+          46
+        ]
+      },
+      {
+        "id": "claim:047",
+        "service": "queue",
+        "label": "diagnosis",
+        "requires": [
+          40,
+          47
+        ]
+      },
+      {
+        "id": "claim:048",
+        "service": "deploy",
+        "label": "diagnosis",
+        "requires": [
+          48
+        ]
+      },
+      {
+        "id": "claim:049",
+        "service": "deploy",
+        "label": "diagnosis",
+        "requires": [
+          48,
+          49
+        ]
+      },
+      {
+        "id": "claim:050",
+        "service": "deploy",
+        "label": "diagnosis",
+        "requires": [
+          48,
+          50
+        ]
+      },
+      {
+        "id": "claim:051",
+        "service": "deploy",
+        "label": "diagnosis",
+        "requires": [
+          48,
+          51
+        ]
+      },
+      {
+        "id": "claim:052",
+        "service": "deploy",
+        "label": "diagnosis",
+        "requires": [
+          48,
+          52
+        ]
+      },
+      {
+        "id": "claim:053",
+        "service": "deploy",
+        "label": "diagnosis",
+        "requires": [
+          48,
+          53
+        ]
+      },
+      {
+        "id": "claim:054",
+        "service": "deploy",
+        "label": "diagnosis",
+        "requires": [
+          48,
+          54
+        ]
+      },
+      {
+        "id": "claim:055",
+        "service": "deploy",
+        "label": "diagnosis",
+        "requires": [
+          48,
+          55
+        ]
+      },
+      {
+        "id": "claim:056",
+        "service": "telemetry",
+        "label": "diagnosis",
+        "requires": [
+          56
+        ]
+      },
+      {
+        "id": "claim:057",
+        "service": "telemetry",
+        "label": "diagnosis",
+        "requires": [
+          56,
+          57
+        ]
+      },
+      {
+        "id": "claim:058",
+        "service": "telemetry",
+        "label": "diagnosis",
+        "requires": [
+          56,
+          58
+        ]
+      },
+      {
+        "id": "claim:059",
+        "service": "telemetry",
+        "label": "diagnosis",
+        "requires": [
+          56,
+          59
+        ]
+      },
+      {
+        "id": "claim:060",
+        "service": "telemetry",
+        "label": "diagnosis",
+        "requires": [
+          56,
+          60
+        ]
+      },
+      {
+        "id": "claim:061",
+        "service": "telemetry",
+        "label": "diagnosis",
+        "requires": [
+          56,
+          61
+        ]
+      },
+      {
+        "id": "claim:062",
+        "service": "telemetry",
+        "label": "diagnosis",
+        "requires": [
+          56,
+          62
+        ]
+      },
+      {
+        "id": "claim:063",
+        "service": "telemetry",
+        "label": "diagnosis",
+        "requires": [
+          56,
+          63
+        ]
+      },
+      {
+        "id": "claim:064",
+        "service": "auth",
+        "label": "readiness",
+        "requires": [
+          8,
+          64,
+          68
+        ]
+      },
+      {
+        "id": "claim:065",
+        "service": "auth",
+        "label": "readiness",
+        "requires": [
+          64,
+          70
+        ]
+      },
+      {
+        "id": "claim:066",
+        "service": "auth",
+        "label": "readiness",
+        "requires": [
+          69,
+          70
+        ]
+      },
+      {
+        "id": "claim:067",
+        "service": "auth",
+        "label": "readiness",
+        "requires": [
+          69,
+          71
+        ]
+      },
+      {
+        "id": "claim:068",
+        "service": "auth",
+        "label": "readiness",
+        "requires": [
+          65,
+          71
+        ]
+      },
+      {
+        "id": "claim:069",
+        "service": "auth",
+        "label": "readiness",
+        "requires": [
+          65,
+          66
+        ]
+      },
+      {
+        "id": "claim:070",
+        "service": "auth",
+        "label": "readiness",
+        "requires": [
+          66,
+          67
+        ]
+      },
+      {
+        "id": "claim:071",
+        "service": "auth",
+        "label": "readiness",
+        "requires": [
+          67,
+          68
+        ]
+      },
+      {
+        "id": "claim:072",
+        "service": "billing",
+        "label": "readiness",
+        "requires": [
+          16,
+          77,
+          78
+        ]
+      },
+      {
+        "id": "claim:073",
+        "service": "billing",
+        "label": "readiness",
+        "requires": [
+          74,
+          77
+        ]
+      },
+      {
+        "id": "claim:074",
+        "service": "billing",
+        "label": "readiness",
+        "requires": [
+          74,
+          79
+        ]
+      },
+      {
+        "id": "claim:075",
+        "service": "billing",
+        "label": "readiness",
+        "requires": [
+          73,
+          79
+        ]
+      },
+      {
+        "id": "claim:076",
+        "service": "billing",
+        "label": "readiness",
+        "requires": [
+          73,
+          75
+        ]
+      },
+      {
+        "id": "claim:077",
+        "service": "billing",
+        "label": "readiness",
+        "requires": [
+          75,
+          76
+        ]
+      },
+      {
+        "id": "claim:078",
+        "service": "billing",
+        "label": "readiness",
+        "requires": [
+          72,
+          76
+        ]
+      },
+      {
+        "id": "claim:079",
+        "service": "billing",
+        "label": "readiness",
+        "requires": [
+          72,
+          78
+        ]
+      },
+      {
+        "id": "claim:080",
+        "service": "checkout",
+        "label": "readiness",
+        "requires": [
+          24,
+          80,
+          84
+        ]
+      },
+      {
+        "id": "claim:081",
+        "service": "checkout",
+        "label": "readiness",
+        "requires": [
+          82,
+          84
+        ]
+      },
+      {
+        "id": "claim:082",
+        "service": "checkout",
+        "label": "readiness",
+        "requires": [
+          81,
+          82
+        ]
+      },
+      {
+        "id": "claim:083",
+        "service": "checkout",
+        "label": "readiness",
+        "requires": [
+          81,
+          83
+        ]
+      },
+      {
+        "id": "claim:084",
+        "service": "checkout",
+        "label": "readiness",
+        "requires": [
+          83,
+          87
+        ]
+      },
+      {
+        "id": "claim:085",
+        "service": "checkout",
+        "label": "readiness",
+        "requires": [
+          86,
+          87
+        ]
+      },
+      {
+        "id": "claim:086",
+        "service": "checkout",
+        "label": "readiness",
+        "requires": [
+          85,
+          86
+        ]
+      },
+      {
+        "id": "claim:087",
+        "service": "checkout",
+        "label": "readiness",
+        "requires": [
+          80,
+          85
+        ]
+      },
+      {
+        "id": "claim:088",
+        "service": "search",
+        "label": "readiness",
+        "requires": [
+          32,
+          89,
+          91
+        ]
+      },
+      {
+        "id": "claim:089",
+        "service": "search",
+        "label": "readiness",
+        "requires": [
+          91,
+          95
+        ]
+      },
+      {
+        "id": "claim:090",
+        "service": "search",
+        "label": "readiness",
+        "requires": [
+          88,
+          95
+        ]
+      },
+      {
+        "id": "claim:091",
+        "service": "search",
+        "label": "readiness",
+        "requires": [
+          88,
+          93
+        ]
+      },
+      {
+        "id": "claim:092",
+        "service": "search",
+        "label": "readiness",
+        "requires": [
+          92,
+          93
+        ]
+      },
+      {
+        "id": "claim:093",
+        "service": "search",
+        "label": "readiness",
+        "requires": [
+          90,
+          92
+        ]
+      },
+      {
+        "id": "claim:094",
+        "service": "search",
+        "label": "readiness",
+        "requires": [
+          90,
+          94
+        ]
+      },
+      {
+        "id": "claim:095",
+        "service": "search",
+        "label": "readiness",
+        "requires": [
+          89,
+          94
+        ]
+      },
+      {
+        "id": "claim:096",
+        "service": "cache",
+        "label": "readiness",
+        "requires": [
+          40,
+          97,
+          98
+        ]
+      },
+      {
+        "id": "claim:097",
+        "service": "cache",
+        "label": "readiness",
+        "requires": [
+          96,
+          97
+        ]
+      },
+      {
+        "id": "claim:098",
+        "service": "cache",
+        "label": "readiness",
+        "requires": [
+          96,
+          102
+        ]
+      },
+      {
+        "id": "claim:099",
+        "service": "cache",
+        "label": "readiness",
+        "requires": [
+          102,
+          103
+        ]
+      },
+      {
+        "id": "claim:100",
+        "service": "cache",
+        "label": "readiness",
+        "requires": [
+          99,
+          103
+        ]
+      },
+      {
+        "id": "claim:101",
+        "service": "cache",
+        "label": "readiness",
+        "requires": [
+          99,
+          100
+        ]
+      },
+      {
+        "id": "claim:102",
+        "service": "cache",
+        "label": "readiness",
+        "requires": [
+          100,
+          101
+        ]
+      },
+      {
+        "id": "claim:103",
+        "service": "cache",
+        "label": "readiness",
+        "requires": [
+          98,
+          101
+        ]
+      },
+      {
+        "id": "claim:104",
+        "service": "queue",
+        "label": "readiness",
+        "requires": [
+          48,
+          107,
+          110
+        ]
+      },
+      {
+        "id": "claim:105",
+        "service": "queue",
+        "label": "readiness",
+        "requires": [
+          109,
+          110
+        ]
+      },
+      {
+        "id": "claim:106",
+        "service": "queue",
+        "label": "readiness",
+        "requires": [
+          104,
+          109
+        ]
+      },
+      {
+        "id": "claim:107",
+        "service": "queue",
+        "label": "readiness",
+        "requires": [
+          104,
+          106
+        ]
+      },
+      {
+        "id": "claim:108",
+        "service": "queue",
+        "label": "readiness",
+        "requires": [
+          106,
+          108
+        ]
+      },
+      {
+        "id": "claim:109",
+        "service": "queue",
+        "label": "readiness",
+        "requires": [
+          108,
+          111
+        ]
+      },
+      {
+        "id": "claim:110",
+        "service": "queue",
+        "label": "readiness",
+        "requires": [
+          105,
+          111
+        ]
+      },
+      {
+        "id": "claim:111",
+        "service": "queue",
+        "label": "readiness",
+        "requires": [
+          105,
+          107
+        ]
+      },
+      {
+        "id": "claim:112",
+        "service": "deploy",
+        "label": "readiness",
+        "requires": [
+          56,
+          113,
+          119
+        ]
+      },
+      {
+        "id": "claim:113",
+        "service": "deploy",
+        "label": "readiness",
+        "requires": [
+          112,
+          113
+        ]
+      },
+      {
+        "id": "claim:114",
+        "service": "deploy",
+        "label": "readiness",
+        "requires": [
+          112,
+          114
+        ]
+      },
+      {
+        "id": "claim:115",
+        "service": "deploy",
+        "label": "readiness",
+        "requires": [
+          114,
+          118
+        ]
+      },
+      {
+        "id": "claim:116",
+        "service": "deploy",
+        "label": "readiness",
+        "requires": [
+          115,
+          118
+        ]
+      },
+      {
+        "id": "claim:117",
+        "service": "deploy",
+        "label": "readiness",
+        "requires": [
+          115,
+          116
+        ]
+      },
+      {
+        "id": "claim:118",
+        "service": "deploy",
+        "label": "readiness",
+        "requires": [
+          116,
+          117
+        ]
+      },
+      {
+        "id": "claim:119",
+        "service": "deploy",
+        "label": "readiness",
+        "requires": [
+          117,
+          119
+        ]
+      },
+      {
+        "id": "claim:120",
+        "service": "telemetry",
+        "label": "readiness",
+        "requires": [
+          0,
+          123,
+          127
+        ]
+      },
+      {
+        "id": "claim:121",
+        "service": "telemetry",
+        "label": "readiness",
+        "requires": [
+          123,
+          124
+        ]
+      },
+      {
+        "id": "claim:122",
+        "service": "telemetry",
+        "label": "readiness",
+        "requires": [
+          124,
+          125
+        ]
+      },
+      {
+        "id": "claim:123",
+        "service": "telemetry",
+        "label": "readiness",
+        "requires": [
+          120,
+          125
+        ]
+      },
+      {
+        "id": "claim:124",
+        "service": "telemetry",
+        "label": "readiness",
+        "requires": [
+          120,
+          122
+        ]
+      },
+      {
+        "id": "claim:125",
+        "service": "telemetry",
+        "label": "readiness",
+        "requires": [
+          121,
+          122
+        ]
+      },
+      {
+        "id": "claim:126",
+        "service": "telemetry",
+        "label": "readiness",
+        "requires": [
+          121,
+          126
+        ]
+      },
+      {
+        "id": "claim:127",
+        "service": "telemetry",
+        "label": "readiness",
+        "requires": [
+          126,
+          127
+        ]
+      },
+      {
+        "id": "action:000",
+        "service": "auth",
+        "label": "deploy",
+        "requires": [
+          128,
+          129
+        ]
+      },
+      {
+        "id": "action:001",
+        "service": "auth",
+        "label": "rollout",
+        "requires": [
+          129,
+          130
+        ]
+      },
+      {
+        "id": "action:002",
+        "service": "auth",
+        "label": "restart",
+        "requires": [
+          130,
+          131
+        ]
+      },
+      {
+        "id": "action:003",
+        "service": "auth",
+        "label": "config switch",
+        "requires": [
+          131,
+          132
+        ]
+      },
+      {
+        "id": "action:004",
+        "service": "auth",
+        "label": "deploy",
+        "requires": [
+          132,
+          133
+        ]
+      },
+      {
+        "id": "action:005",
+        "service": "auth",
+        "label": "rollout",
+        "requires": [
+          133,
+          134
+        ]
+      },
+      {
+        "id": "action:006",
+        "service": "auth",
+        "label": "restart",
+        "requires": [
+          134,
+          135
+        ]
+      },
+      {
+        "id": "action:007",
+        "service": "auth",
+        "label": "config switch",
+        "requires": [
+          128,
+          135
+        ]
+      },
+      {
+        "id": "action:008",
+        "service": "billing",
+        "label": "deploy",
+        "requires": [
+          136,
+          137
+        ]
+      },
+      {
+        "id": "action:009",
+        "service": "billing",
+        "label": "rollout",
+        "requires": [
+          137,
+          138
+        ]
+      },
+      {
+        "id": "action:010",
+        "service": "billing",
+        "label": "restart",
+        "requires": [
+          138,
+          139
+        ]
+      },
+      {
+        "id": "action:011",
+        "service": "billing",
+        "label": "config switch",
+        "requires": [
+          139,
+          140
+        ]
+      },
+      {
+        "id": "action:012",
+        "service": "billing",
+        "label": "deploy",
+        "requires": [
+          140,
+          141
+        ]
+      },
+      {
+        "id": "action:013",
+        "service": "billing",
+        "label": "rollout",
+        "requires": [
+          141,
+          142
+        ]
+      },
+      {
+        "id": "action:014",
+        "service": "billing",
+        "label": "restart",
+        "requires": [
+          142,
+          143
+        ]
+      },
+      {
+        "id": "action:015",
+        "service": "billing",
+        "label": "config switch",
+        "requires": [
+          136,
+          143
+        ]
+      },
+      {
+        "id": "action:016",
+        "service": "checkout",
+        "label": "deploy",
+        "requires": [
+          144,
+          145
+        ]
+      },
+      {
+        "id": "action:017",
+        "service": "checkout",
+        "label": "rollout",
+        "requires": [
+          145,
+          146
+        ]
+      },
+      {
+        "id": "action:018",
+        "service": "checkout",
+        "label": "restart",
+        "requires": [
+          146,
+          147
+        ]
+      },
+      {
+        "id": "action:019",
+        "service": "checkout",
+        "label": "config switch",
+        "requires": [
+          147,
+          148
+        ]
+      },
+      {
+        "id": "action:020",
+        "service": "checkout",
+        "label": "deploy",
+        "requires": [
+          148,
+          149
+        ]
+      },
+      {
+        "id": "action:021",
+        "service": "checkout",
+        "label": "rollout",
+        "requires": [
+          149,
+          150
+        ]
+      },
+      {
+        "id": "action:022",
+        "service": "checkout",
+        "label": "restart",
+        "requires": [
+          150,
+          151
+        ]
+      },
+      {
+        "id": "action:023",
+        "service": "checkout",
+        "label": "config switch",
+        "requires": [
+          144,
+          151
+        ]
+      },
+      {
+        "id": "action:024",
+        "service": "search",
+        "label": "deploy",
+        "requires": [
+          152,
+          153
+        ]
+      },
+      {
+        "id": "action:025",
+        "service": "search",
+        "label": "rollout",
+        "requires": [
+          153,
+          154
+        ]
+      },
+      {
+        "id": "action:026",
+        "service": "search",
+        "label": "restart",
+        "requires": [
+          154,
+          155
+        ]
+      },
+      {
+        "id": "action:027",
+        "service": "search",
+        "label": "config switch",
+        "requires": [
+          155,
+          156
+        ]
+      },
+      {
+        "id": "action:028",
+        "service": "search",
+        "label": "deploy",
+        "requires": [
+          156,
+          157
+        ]
+      },
+      {
+        "id": "action:029",
+        "service": "search",
+        "label": "rollout",
+        "requires": [
+          157,
+          158
+        ]
+      },
+      {
+        "id": "action:030",
+        "service": "search",
+        "label": "restart",
+        "requires": [
+          158,
+          159
+        ]
+      },
+      {
+        "id": "action:031",
+        "service": "search",
+        "label": "config switch",
+        "requires": [
+          152,
+          159
+        ]
+      },
+      {
+        "id": "action:032",
+        "service": "cache",
+        "label": "deploy",
+        "requires": [
+          160,
+          161
+        ]
+      },
+      {
+        "id": "action:033",
+        "service": "cache",
+        "label": "rollout",
+        "requires": [
+          161,
+          162
+        ]
+      },
+      {
+        "id": "action:034",
+        "service": "cache",
+        "label": "restart",
+        "requires": [
+          162,
+          163
+        ]
+      },
+      {
+        "id": "action:035",
+        "service": "cache",
+        "label": "config switch",
+        "requires": [
+          163,
+          164
+        ]
+      },
+      {
+        "id": "action:036",
+        "service": "cache",
+        "label": "deploy",
+        "requires": [
+          164,
+          165
+        ]
+      },
+      {
+        "id": "action:037",
+        "service": "cache",
+        "label": "rollout",
+        "requires": [
+          165,
+          166
+        ]
+      },
+      {
+        "id": "action:038",
+        "service": "cache",
+        "label": "restart",
+        "requires": [
+          166,
+          167
+        ]
+      },
+      {
+        "id": "action:039",
+        "service": "cache",
+        "label": "config switch",
+        "requires": [
+          160,
+          167
+        ]
+      },
+      {
+        "id": "action:040",
+        "service": "queue",
+        "label": "deploy",
+        "requires": [
+          168,
+          169
+        ]
+      },
+      {
+        "id": "action:041",
+        "service": "queue",
+        "label": "rollout",
+        "requires": [
+          169,
+          170
+        ]
+      },
+      {
+        "id": "action:042",
+        "service": "queue",
+        "label": "restart",
+        "requires": [
+          170,
+          171
+        ]
+      },
+      {
+        "id": "action:043",
+        "service": "queue",
+        "label": "config switch",
+        "requires": [
+          171,
+          172
+        ]
+      },
+      {
+        "id": "action:044",
+        "service": "queue",
+        "label": "deploy",
+        "requires": [
+          172,
+          173
+        ]
+      },
+      {
+        "id": "action:045",
+        "service": "queue",
+        "label": "rollout",
+        "requires": [
+          173,
+          174
+        ]
+      },
+      {
+        "id": "action:046",
+        "service": "queue",
+        "label": "restart",
+        "requires": [
+          174,
+          175
+        ]
+      },
+      {
+        "id": "action:047",
+        "service": "queue",
+        "label": "config switch",
+        "requires": [
+          168,
+          175
+        ]
+      },
+      {
+        "id": "action:048",
+        "service": "deploy",
+        "label": "deploy",
+        "requires": [
+          176,
+          177
+        ]
+      },
+      {
+        "id": "action:049",
+        "service": "deploy",
+        "label": "rollout",
+        "requires": [
+          177,
+          178
+        ]
+      },
+      {
+        "id": "action:050",
+        "service": "deploy",
+        "label": "restart",
+        "requires": [
+          178,
+          179
+        ]
+      },
+      {
+        "id": "action:051",
+        "service": "deploy",
+        "label": "config switch",
+        "requires": [
+          179,
+          180
+        ]
+      },
+      {
+        "id": "action:052",
+        "service": "deploy",
+        "label": "deploy",
+        "requires": [
+          180,
+          181
+        ]
+      },
+      {
+        "id": "action:053",
+        "service": "deploy",
+        "label": "rollout",
+        "requires": [
+          181,
+          182
+        ]
+      },
+      {
+        "id": "action:054",
+        "service": "deploy",
+        "label": "restart",
+        "requires": [
+          182,
+          183
+        ]
+      },
+      {
+        "id": "action:055",
+        "service": "deploy",
+        "label": "config switch",
+        "requires": [
+          176,
+          183
+        ]
+      },
+      {
+        "id": "action:056",
+        "service": "telemetry",
+        "label": "deploy",
+        "requires": [
+          184,
+          185
+        ]
+      },
+      {
+        "id": "action:057",
+        "service": "telemetry",
+        "label": "rollout",
+        "requires": [
+          185,
+          186
+        ]
+      },
+      {
+        "id": "action:058",
+        "service": "telemetry",
+        "label": "restart",
+        "requires": [
+          186,
+          187
+        ]
+      },
+      {
+        "id": "action:059",
+        "service": "telemetry",
+        "label": "config switch",
+        "requires": [
+          187,
+          188
+        ]
+      },
+      {
+        "id": "action:060",
+        "service": "telemetry",
+        "label": "deploy",
+        "requires": [
+          188,
+          189
+        ]
+      },
+      {
+        "id": "action:061",
+        "service": "telemetry",
+        "label": "rollout",
+        "requires": [
+          189,
+          190
+        ]
+      },
+      {
+        "id": "action:062",
+        "service": "telemetry",
+        "label": "restart",
+        "requires": [
+          190,
+          191
+        ]
+      },
+      {
+        "id": "action:063",
+        "service": "telemetry",
+        "label": "config switch",
+        "requires": [
+          184,
+          191
+        ]
+      }
+    ],
+    "edges": [
+      [
+        0,
+        64
+      ],
+      [
+        0,
+        65
+      ],
+      [
+        1,
+        65
+      ],
+      [
+        0,
+        66
+      ],
+      [
+        2,
+        66
+      ],
+      [
+        0,
+        67
+      ],
+      [
+        3,
+        67
+      ],
+      [
+        0,
+        68
+      ],
+      [
+        4,
+        68
+      ],
+      [
+        0,
+        69
+      ],
+      [
+        5,
+        69
+      ],
+      [
+        0,
+        70
+      ],
+      [
+        6,
+        70
+      ],
+      [
+        0,
+        71
+      ],
+      [
+        7,
+        71
+      ],
+      [
+        8,
+        72
+      ],
+      [
+        8,
+        73
+      ],
+      [
+        9,
+        73
+      ],
+      [
+        8,
+        74
+      ],
+      [
+        10,
+        74
+      ],
+      [
+        8,
+        75
+      ],
+      [
+        11,
+        75
+      ],
+      [
+        8,
+        76
+      ],
+      [
+        12,
+        76
+      ],
+      [
+        8,
+        77
+      ],
+      [
+        13,
+        77
+      ],
+      [
+        8,
+        78
+      ],
+      [
+        14,
+        78
+      ],
+      [
+        8,
+        79
+      ],
+      [
+        15,
+        79
+      ],
+      [
+        16,
+        80
+      ],
+      [
+        16,
+        81
+      ],
+      [
+        17,
+        81
+      ],
+      [
+        16,
+        82
+      ],
+      [
+        18,
+        82
+      ],
+      [
+        16,
+        83
+      ],
+      [
+        19,
+        83
+      ],
+      [
+        16,
+        84
+      ],
+      [
+        20,
+        84
+      ],
+      [
+        16,
+        85
+      ],
+      [
+        21,
+        85
+      ],
+      [
+        16,
+        86
+      ],
+      [
+        22,
+        86
+      ],
+      [
+        16,
+        87
+      ],
+      [
+        23,
+        87
+      ],
+      [
+        24,
+        88
+      ],
+      [
+        24,
+        89
+      ],
+      [
+        25,
+        89
+      ],
+      [
+        24,
+        90
+      ],
+      [
+        26,
+        90
+      ],
+      [
+        24,
+        91
+      ],
+      [
+        27,
+        91
+      ],
+      [
+        24,
+        92
+      ],
+      [
+        28,
+        92
+      ],
+      [
+        24,
+        93
+      ],
+      [
+        29,
+        93
+      ],
+      [
+        24,
+        94
+      ],
+      [
+        30,
+        94
+      ],
+      [
+        24,
+        95
+      ],
+      [
+        31,
+        95
+      ],
+      [
+        32,
+        96
+      ],
+      [
+        32,
+        97
+      ],
+      [
+        33,
+        97
+      ],
+      [
+        32,
+        98
+      ],
+      [
+        34,
+        98
+      ],
+      [
+        32,
+        99
+      ],
+      [
+        35,
+        99
+      ],
+      [
+        32,
+        100
+      ],
+      [
+        36,
+        100
+      ],
+      [
+        32,
+        101
+      ],
+      [
+        37,
+        101
+      ],
+      [
+        32,
+        102
+      ],
+      [
+        38,
+        102
+      ],
+      [
+        32,
+        103
+      ],
+      [
+        39,
+        103
+      ],
+      [
+        40,
+        104
+      ],
+      [
+        40,
+        105
+      ],
+      [
+        41,
+        105
+      ],
+      [
+        40,
+        106
+      ],
+      [
+        42,
+        106
+      ],
+      [
+        40,
+        107
+      ],
+      [
+        43,
+        107
+      ],
+      [
+        40,
+        108
+      ],
+      [
+        44,
+        108
+      ],
+      [
+        40,
+        109
+      ],
+      [
+        45,
+        109
+      ],
+      [
+        40,
+        110
+      ],
+      [
+        46,
+        110
+      ],
+      [
+        40,
+        111
+      ],
+      [
+        47,
+        111
+      ],
+      [
+        48,
+        112
+      ],
+      [
+        48,
+        113
+      ],
+      [
+        49,
+        113
+      ],
+      [
+        48,
+        114
+      ],
+      [
+        50,
+        114
+      ],
+      [
+        48,
+        115
+      ],
+      [
+        51,
+        115
+      ],
+      [
+        48,
+        116
+      ],
+      [
+        52,
+        116
+      ],
+      [
+        48,
+        117
+      ],
+      [
+        53,
+        117
+      ],
+      [
+        48,
+        118
+      ],
+      [
+        54,
+        118
+      ],
+      [
+        48,
+        119
+      ],
+      [
+        55,
+        119
+      ],
+      [
+        56,
+        120
+      ],
+      [
+        56,
+        121
+      ],
+      [
+        57,
+        121
+      ],
+      [
+        56,
+        122
+      ],
+      [
+        58,
+        122
+      ],
+      [
+        56,
+        123
+      ],
+      [
+        59,
+        123
+      ],
+      [
+        56,
+        124
+      ],
+      [
+        60,
+        124
+      ],
+      [
+        56,
+        125
+      ],
+      [
+        61,
+        125
+      ],
+      [
+        56,
+        126
+      ],
+      [
+        62,
+        126
+      ],
+      [
+        56,
+        127
+      ],
+      [
+        63,
+        127
+      ],
+      [
+        8,
+        128
+      ],
+      [
+        64,
+        128
+      ],
+      [
+        68,
+        128
+      ],
+      [
+        64,
+        129
+      ],
+      [
+        70,
+        129
+      ],
+      [
+        69,
+        130
+      ],
+      [
+        70,
+        130
+      ],
+      [
+        69,
+        131
+      ],
+      [
+        71,
+        131
+      ],
+      [
+        65,
+        132
+      ],
+      [
+        71,
+        132
+      ],
+      [
+        65,
+        133
+      ],
+      [
+        66,
+        133
+      ],
+      [
+        66,
+        134
+      ],
+      [
+        67,
+        134
+      ],
+      [
+        67,
+        135
+      ],
+      [
+        68,
+        135
+      ],
+      [
+        16,
+        136
+      ],
+      [
+        77,
+        136
+      ],
+      [
+        78,
+        136
+      ],
+      [
+        74,
+        137
+      ],
+      [
+        77,
+        137
+      ],
+      [
+        74,
+        138
+      ],
+      [
+        79,
+        138
+      ],
+      [
+        73,
+        139
+      ],
+      [
+        79,
+        139
+      ],
+      [
+        73,
+        140
+      ],
+      [
+        75,
+        140
+      ],
+      [
+        75,
+        141
+      ],
+      [
+        76,
+        141
+      ],
+      [
+        72,
+        142
+      ],
+      [
+        76,
+        142
+      ],
+      [
+        72,
+        143
+      ],
+      [
+        78,
+        143
+      ],
+      [
+        24,
+        144
+      ],
+      [
+        80,
+        144
+      ],
+      [
+        84,
+        144
+      ],
+      [
+        82,
+        145
+      ],
+      [
+        84,
+        145
+      ],
+      [
+        81,
+        146
+      ],
+      [
+        82,
+        146
+      ],
+      [
+        81,
+        147
+      ],
+      [
+        83,
+        147
+      ],
+      [
+        83,
+        148
+      ],
+      [
+        87,
+        148
+      ],
+      [
+        86,
+        149
+      ],
+      [
+        87,
+        149
+      ],
+      [
+        85,
+        150
+      ],
+      [
+        86,
+        150
+      ],
+      [
+        80,
+        151
+      ],
+      [
+        85,
+        151
+      ],
+      [
+        32,
+        152
+      ],
+      [
+        89,
+        152
+      ],
+      [
+        91,
+        152
+      ],
+      [
+        91,
+        153
+      ],
+      [
+        95,
+        153
+      ],
+      [
+        88,
+        154
+      ],
+      [
+        95,
+        154
+      ],
+      [
+        88,
+        155
+      ],
+      [
+        93,
+        155
+      ],
+      [
+        92,
+        156
+      ],
+      [
+        93,
+        156
+      ],
+      [
+        90,
+        157
+      ],
+      [
+        92,
+        157
+      ],
+      [
+        90,
+        158
+      ],
+      [
+        94,
+        158
+      ],
+      [
+        89,
+        159
+      ],
+      [
+        94,
+        159
+      ],
+      [
+        40,
+        160
+      ],
+      [
+        97,
+        160
+      ],
+      [
+        98,
+        160
+      ],
+      [
+        96,
+        161
+      ],
+      [
+        97,
+        161
+      ],
+      [
+        96,
+        162
+      ],
+      [
+        102,
+        162
+      ],
+      [
+        102,
+        163
+      ],
+      [
+        103,
+        163
+      ],
+      [
+        99,
+        164
+      ],
+      [
+        103,
+        164
+      ],
+      [
+        99,
+        165
+      ],
+      [
+        100,
+        165
+      ],
+      [
+        100,
+        166
+      ],
+      [
+        101,
+        166
+      ],
+      [
+        98,
+        167
+      ],
+      [
+        101,
+        167
+      ],
+      [
+        48,
+        168
+      ],
+      [
+        107,
+        168
+      ],
+      [
+        110,
+        168
+      ],
+      [
+        109,
+        169
+      ],
+      [
+        110,
+        169
+      ],
+      [
+        104,
+        170
+      ],
+      [
+        109,
+        170
+      ],
+      [
+        104,
+        171
+      ],
+      [
+        106,
+        171
+      ],
+      [
+        106,
+        172
+      ],
+      [
+        108,
+        172
+      ],
+      [
+        108,
+        173
+      ],
+      [
+        111,
+        173
+      ],
+      [
+        105,
+        174
+      ],
+      [
+        111,
+        174
+      ],
+      [
+        105,
+        175
+      ],
+      [
+        107,
+        175
+      ],
+      [
+        56,
+        176
+      ],
+      [
+        113,
+        176
+      ],
+      [
+        119,
+        176
+      ],
+      [
+        112,
+        177
+      ],
+      [
+        113,
+        177
+      ],
+      [
+        112,
+        178
+      ],
+      [
+        114,
+        178
+      ],
+      [
+        114,
+        179
+      ],
+      [
+        118,
+        179
+      ],
+      [
+        115,
+        180
+      ],
+      [
+        118,
+        180
+      ],
+      [
+        115,
+        181
+      ],
+      [
+        116,
+        181
+      ],
+      [
+        116,
+        182
+      ],
+      [
+        117,
+        182
+      ],
+      [
+        117,
+        183
+      ],
+      [
+        119,
+        183
+      ],
+      [
+        0,
+        184
+      ],
+      [
+        123,
+        184
+      ],
+      [
+        127,
+        184
+      ],
+      [
+        123,
+        185
+      ],
+      [
+        124,
+        185
+      ],
+      [
+        124,
+        186
+      ],
+      [
+        125,
+        186
+      ],
+      [
+        120,
+        187
+      ],
+      [
+        125,
+        187
+      ],
+      [
+        120,
+        188
+      ],
+      [
+        122,
+        188
+      ],
+      [
+        121,
+        189
+      ],
+      [
+        122,
+        189
+      ],
+      [
+        121,
+        190
+      ],
+      [
+        126,
+        190
+      ],
+      [
+        126,
+        191
+      ],
+      [
+        127,
+        191
+      ],
+      [
+        128,
+        192
+      ],
+      [
+        129,
+        192
+      ],
+      [
+        129,
+        193
+      ],
+      [
+        130,
+        193
+      ],
+      [
+        130,
+        194
+      ],
+      [
+        131,
+        194
+      ],
+      [
+        131,
+        195
+      ],
+      [
+        132,
+        195
+      ],
+      [
+        132,
+        196
+      ],
+      [
+        133,
+        196
+      ],
+      [
+        133,
+        197
+      ],
+      [
+        134,
+        197
+      ],
+      [
+        134,
+        198
+      ],
+      [
+        135,
+        198
+      ],
+      [
+        128,
+        199
+      ],
+      [
+        135,
+        199
+      ],
+      [
+        136,
+        200
+      ],
+      [
+        137,
+        200
+      ],
+      [
+        137,
+        201
+      ],
+      [
+        138,
+        201
+      ],
+      [
+        138,
+        202
+      ],
+      [
+        139,
+        202
+      ],
+      [
+        139,
+        203
+      ],
+      [
+        140,
+        203
+      ],
+      [
+        140,
+        204
+      ],
+      [
+        141,
+        204
+      ],
+      [
+        141,
+        205
+      ],
+      [
+        142,
+        205
+      ],
+      [
+        142,
+        206
+      ],
+      [
+        143,
+        206
+      ],
+      [
+        136,
+        207
+      ],
+      [
+        143,
+        207
+      ],
+      [
+        144,
+        208
+      ],
+      [
+        145,
+        208
+      ],
+      [
+        145,
+        209
+      ],
+      [
+        146,
+        209
+      ],
+      [
+        146,
+        210
+      ],
+      [
+        147,
+        210
+      ],
+      [
+        147,
+        211
+      ],
+      [
+        148,
+        211
+      ],
+      [
+        148,
+        212
+      ],
+      [
+        149,
+        212
+      ],
+      [
+        149,
+        213
+      ],
+      [
+        150,
+        213
+      ],
+      [
+        150,
+        214
+      ],
+      [
+        151,
+        214
+      ],
+      [
+        144,
+        215
+      ],
+      [
+        151,
+        215
+      ],
+      [
+        152,
+        216
+      ],
+      [
+        153,
+        216
+      ],
+      [
+        153,
+        217
+      ],
+      [
+        154,
+        217
+      ],
+      [
+        154,
+        218
+      ],
+      [
+        155,
+        218
+      ],
+      [
+        155,
+        219
+      ],
+      [
+        156,
+        219
+      ],
+      [
+        156,
+        220
+      ],
+      [
+        157,
+        220
+      ],
+      [
+        157,
+        221
+      ],
+      [
+        158,
+        221
+      ],
+      [
+        158,
+        222
+      ],
+      [
+        159,
+        222
+      ],
+      [
+        152,
+        223
+      ],
+      [
+        159,
+        223
+      ],
+      [
+        160,
+        224
+      ],
+      [
+        161,
+        224
+      ],
+      [
+        161,
+        225
+      ],
+      [
+        162,
+        225
+      ],
+      [
+        162,
+        226
+      ],
+      [
+        163,
+        226
+      ],
+      [
+        163,
+        227
+      ],
+      [
+        164,
+        227
+      ],
+      [
+        164,
+        228
+      ],
+      [
+        165,
+        228
+      ],
+      [
+        165,
+        229
+      ],
+      [
+        166,
+        229
+      ],
+      [
+        166,
+        230
+      ],
+      [
+        167,
+        230
+      ],
+      [
+        160,
+        231
+      ],
+      [
+        167,
+        231
+      ],
+      [
+        168,
+        232
+      ],
+      [
+        169,
+        232
+      ],
+      [
+        169,
+        233
+      ],
+      [
+        170,
+        233
+      ],
+      [
+        170,
+        234
+      ],
+      [
+        171,
+        234
+      ],
+      [
+        171,
+        235
+      ],
+      [
+        172,
+        235
+      ],
+      [
+        172,
+        236
+      ],
+      [
+        173,
+        236
+      ],
+      [
+        173,
+        237
+      ],
+      [
+        174,
+        237
+      ],
+      [
+        174,
+        238
+      ],
+      [
+        175,
+        238
+      ],
+      [
+        168,
+        239
+      ],
+      [
+        175,
+        239
+      ],
+      [
+        176,
+        240
+      ],
+      [
+        177,
+        240
+      ],
+      [
+        177,
+        241
+      ],
+      [
+        178,
+        241
+      ],
+      [
+        178,
+        242
+      ],
+      [
+        179,
+        242
+      ],
+      [
+        179,
+        243
+      ],
+      [
+        180,
+        243
+      ],
+      [
+        180,
+        244
+      ],
+      [
+        181,
+        244
+      ],
+      [
+        181,
+        245
+      ],
+      [
+        182,
+        245
+      ],
+      [
+        182,
+        246
+      ],
+      [
+        183,
+        246
+      ],
+      [
+        176,
+        247
+      ],
+      [
+        183,
+        247
+      ],
+      [
+        184,
+        248
+      ],
+      [
+        185,
+        248
+      ],
+      [
+        185,
+        249
+      ],
+      [
+        186,
+        249
+      ],
+      [
+        186,
+        250
+      ],
+      [
+        187,
+        250
+      ],
+      [
+        187,
+        251
+      ],
+      [
+        188,
+        251
+      ],
+      [
+        188,
+        252
+      ],
+      [
+        189,
+        252
+      ],
+      [
+        189,
+        253
+      ],
+      [
+        190,
+        253
+      ],
+      [
+        190,
+        254
+      ],
+      [
+        191,
+        254
+      ],
+      [
+        184,
+        255
+      ],
+      [
+        191,
+        255
+      ]
+    ],
+    "cones": {
+      "fact:000": [
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        128,
+        129,
+        130,
+        131,
+        132,
+        133,
+        134,
+        135,
+        184,
+        192,
+        193,
+        194,
+        195,
+        196,
+        197,
+        198,
+        199,
+        248,
+        255
+      ],
+      "fact:001": [
+        65,
+        132,
+        133,
+        195,
+        196,
+        197
+      ],
+      "fact:002": [
+        66,
+        133,
+        134,
+        196,
+        197,
+        198
+      ],
+      "fact:003": [
+        67,
+        134,
+        135,
+        197,
+        198,
+        199
+      ],
+      "fact:004": [
+        68,
+        128,
+        135,
+        192,
+        198,
+        199
+      ],
+      "fact:005": [
+        69,
+        130,
+        131,
+        193,
+        194,
+        195
+      ],
+      "fact:006": [
+        70,
+        129,
+        130,
+        192,
+        193,
+        194
+      ],
+      "fact:007": [
+        71,
+        131,
+        132,
+        194,
+        195,
+        196
+      ],
+      "fact:008": [
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        128,
+        136,
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143,
+        192,
+        199,
+        200,
+        201,
+        202,
+        203,
+        204,
+        205,
+        206,
+        207
+      ],
+      "fact:009": [
+        73,
+        139,
+        140,
+        202,
+        203,
+        204
+      ],
+      "fact:010": [
+        74,
+        137,
+        138,
+        200,
+        201,
+        202
+      ],
+      "fact:011": [
+        75,
+        140,
+        141,
+        203,
+        204,
+        205
+      ],
+      "fact:012": [
+        76,
+        141,
+        142,
+        204,
+        205,
+        206
+      ],
+      "fact:013": [
+        77,
+        136,
+        137,
+        200,
+        201,
+        207
+      ],
+      "fact:014": [
+        78,
+        136,
+        143,
+        200,
+        206,
+        207
+      ],
+      "fact:015": [
+        79,
+        138,
+        139,
+        201,
+        202,
+        203
+      ],
+      "fact:016": [
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        136,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        200,
+        207,
+        208,
+        209,
+        210,
+        211,
+        212,
+        213,
+        214,
+        215
+      ],
+      "fact:017": [
+        81,
+        146,
+        147,
+        209,
+        210,
+        211
+      ],
+      "fact:018": [
+        82,
+        145,
+        146,
+        208,
+        209,
+        210
+      ],
+      "fact:019": [
+        83,
+        147,
+        148,
+        210,
+        211,
+        212
+      ],
+      "fact:020": [
+        84,
+        144,
+        145,
+        208,
+        209,
+        215
+      ],
+      "fact:021": [
+        85,
+        150,
+        151,
+        213,
+        214,
+        215
+      ],
+      "fact:022": [
+        86,
+        149,
+        150,
+        212,
+        213,
+        214
+      ],
+      "fact:023": [
+        87,
+        148,
+        149,
+        211,
+        212,
+        213
+      ],
+      "fact:024": [
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        144,
+        152,
+        153,
+        154,
+        155,
+        156,
+        157,
+        158,
+        159,
+        208,
+        215,
+        216,
+        217,
+        218,
+        219,
+        220,
+        221,
+        222,
+        223
+      ],
+      "fact:025": [
+        89,
+        152,
+        159,
+        216,
+        222,
+        223
+      ],
+      "fact:026": [
+        90,
+        157,
+        158,
+        220,
+        221,
+        222
+      ],
+      "fact:027": [
+        91,
+        152,
+        153,
+        216,
+        217,
+        223
+      ],
+      "fact:028": [
+        92,
+        156,
+        157,
+        219,
+        220,
+        221
+      ],
+      "fact:029": [
+        93,
+        155,
+        156,
+        218,
+        219,
+        220
+      ],
+      "fact:030": [
+        94,
+        158,
+        159,
+        221,
+        222,
+        223
+      ],
+      "fact:031": [
+        95,
+        153,
+        154,
+        216,
+        217,
+        218
+      ],
+      "fact:032": [
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        152,
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        216,
+        223,
+        224,
+        225,
+        226,
+        227,
+        228,
+        229,
+        230,
+        231
+      ],
+      "fact:033": [
+        97,
+        160,
+        161,
+        224,
+        225,
+        231
+      ],
+      "fact:034": [
+        98,
+        160,
+        167,
+        224,
+        230,
+        231
+      ],
+      "fact:035": [
+        99,
+        164,
+        165,
+        227,
+        228,
+        229
+      ],
+      "fact:036": [
+        100,
+        165,
+        166,
+        228,
+        229,
+        230
+      ],
+      "fact:037": [
+        101,
+        166,
+        167,
+        229,
+        230,
+        231
+      ],
+      "fact:038": [
+        102,
+        162,
+        163,
+        225,
+        226,
+        227
+      ],
+      "fact:039": [
+        103,
+        163,
+        164,
+        226,
+        227,
+        228
+      ],
+      "fact:040": [
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        160,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        224,
+        231,
+        232,
+        233,
+        234,
+        235,
+        236,
+        237,
+        238,
+        239
+      ],
+      "fact:041": [
+        105,
+        174,
+        175,
+        237,
+        238,
+        239
+      ],
+      "fact:042": [
+        106,
+        171,
+        172,
+        234,
+        235,
+        236
+      ],
+      "fact:043": [
+        107,
+        168,
+        175,
+        232,
+        238,
+        239
+      ],
+      "fact:044": [
+        108,
+        172,
+        173,
+        235,
+        236,
+        237
+      ],
+      "fact:045": [
+        109,
+        169,
+        170,
+        232,
+        233,
+        234
+      ],
+      "fact:046": [
+        110,
+        168,
+        169,
+        232,
+        233,
+        239
+      ],
+      "fact:047": [
+        111,
+        173,
+        174,
+        236,
+        237,
+        238
+      ],
+      "fact:048": [
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        168,
+        176,
+        177,
+        178,
+        179,
+        180,
+        181,
+        182,
+        183,
+        232,
+        239,
+        240,
+        241,
+        242,
+        243,
+        244,
+        245,
+        246,
+        247
+      ],
+      "fact:049": [
+        113,
+        176,
+        177,
+        240,
+        241,
+        247
+      ],
+      "fact:050": [
+        114,
+        178,
+        179,
+        241,
+        242,
+        243
+      ],
+      "fact:051": [
+        115,
+        180,
+        181,
+        243,
+        244,
+        245
+      ],
+      "fact:052": [
+        116,
+        181,
+        182,
+        244,
+        245,
+        246
+      ],
+      "fact:053": [
+        117,
+        182,
+        183,
+        245,
+        246,
+        247
+      ],
+      "fact:054": [
+        118,
+        179,
+        180,
+        242,
+        243,
+        244
+      ],
+      "fact:055": [
+        119,
+        176,
+        183,
+        240,
+        246,
+        247
+      ],
+      "fact:056": [
+        120,
+        121,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        176,
+        184,
+        185,
+        186,
+        187,
+        188,
+        189,
+        190,
+        191,
+        240,
+        247,
+        248,
+        249,
+        250,
+        251,
+        252,
+        253,
+        254,
+        255
+      ],
+      "fact:057": [
+        121,
+        189,
+        190,
+        252,
+        253,
+        254
+      ],
+      "fact:058": [
+        122,
+        188,
+        189,
+        251,
+        252,
+        253
+      ],
+      "fact:059": [
+        123,
+        184,
+        185,
+        248,
+        249,
+        255
+      ],
+      "fact:060": [
+        124,
+        185,
+        186,
+        248,
+        249,
+        250
+      ],
+      "fact:061": [
+        125,
+        186,
+        187,
+        249,
+        250,
+        251
+      ],
+      "fact:062": [
+        126,
+        190,
+        191,
+        253,
+        254,
+        255
+      ],
+      "fact:063": [
+        127,
+        184,
+        191,
+        248,
+        254,
+        255
+      ]
+    }
+  },
+  "timeline": [
+    {
+      "seq": 0,
+      "epoch": 0,
+      "worker": 0,
+      "op": "competing_or_rule_out",
+      "kind": "observe",
+      "target": "fact:024",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 1,
+      "epoch": 0,
+      "worker": 1,
+      "op": "competing_or_rule_out",
+      "kind": "observe",
+      "target": "fact:024",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 37,
+      "epoch": 0,
+      "worker": 5,
+      "op": "probe_update",
+      "kind": "observe",
+      "target": "fact:021",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 60,
+      "epoch": 0,
+      "worker": 12,
+      "op": "competing_or_rule_out",
+      "kind": "rule_out",
+      "target": "fix:000",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 67,
+      "epoch": 0,
+      "worker": 3,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:000",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 74,
+      "epoch": 0,
+      "worker": 10,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:028",
+      "language": "python",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 6
+      }
+    },
+    {
+      "seq": 111,
+      "epoch": 0,
+      "worker": 15,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:024",
+      "language": "python",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 6
+      }
+    },
+    {
+      "seq": 148,
+      "epoch": 0,
+      "worker": 4,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:029",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 1
+      }
+    },
+    {
+      "seq": 185,
+      "epoch": 0,
+      "worker": 9,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:119",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 222,
+      "epoch": 0,
+      "worker": 14,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:007",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 259,
+      "epoch": 0,
+      "worker": 3,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:122",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 296,
+      "epoch": 0,
+      "worker": 8,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:029",
+      "language": "python",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 5
+      }
+    },
+    {
+      "seq": 333,
+      "epoch": 1,
+      "worker": 13,
+      "op": "probe_update",
+      "kind": "observe",
+      "target": "fact:027",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 370,
+      "epoch": 1,
+      "worker": 2,
+      "op": "probe_update",
+      "kind": "observe",
+      "target": "fact:019",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 407,
+      "epoch": 1,
+      "worker": 7,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:050",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 518,
+      "epoch": 1,
+      "worker": 6,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:012",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 555,
+      "epoch": 1,
+      "worker": 11,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:005",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 703,
+      "epoch": 2,
+      "worker": 15,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:022",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 851,
+      "epoch": 2,
+      "worker": 3,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:019",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 1184,
+      "epoch": 3,
+      "worker": 0,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:113",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 2
+      }
+    },
+    {
+      "seq": 1554,
+      "epoch": 4,
+      "worker": 2,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:014",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 1628,
+      "epoch": 5,
+      "worker": 12,
+      "op": "competing_or_rule_out",
+      "kind": "rule_out",
+      "target": "fix:044",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 1924,
+      "epoch": 6,
+      "worker": 4,
+      "op": "probe_update",
+      "kind": "observe",
+      "target": "fact:046",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 2257,
+      "epoch": 7,
+      "worker": 1,
+      "op": "competing_or_rule_out",
+      "kind": "rule_out",
+      "target": "fix:061",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 2294,
+      "epoch": 7,
+      "worker": 6,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:002",
+      "language": "go",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 2664,
+      "epoch": 8,
+      "worker": 8,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:034",
+      "language": "python",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 5
+      }
+    },
+    {
+      "seq": 2886,
+      "epoch": 9,
+      "worker": 6,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:073",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 3034,
+      "epoch": 9,
+      "worker": 10,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:036",
+      "language": "python",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 3
+      }
+    },
+    {
+      "seq": 3404,
+      "epoch": 10,
+      "worker": 12,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:012",
+      "language": "python",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 5
+      }
+    },
+    {
+      "seq": 3515,
+      "epoch": 11,
+      "worker": 11,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:092",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 3774,
+      "epoch": 12,
+      "worker": 14,
+      "op": "probe_update",
+      "kind": "observe",
+      "target": "fact:034",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 3820,
+      "epoch": 12,
+      "worker": 12,
+      "op": "competing_or_rule_out",
+      "kind": "rule_out",
+      "target": "fix:100",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 3828,
+      "epoch": 12,
+      "worker": 4,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:100",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 4107,
+      "epoch": 13,
+      "worker": 11,
+      "op": "probe_update",
+      "kind": "observe",
+      "target": "fact:042",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 4440,
+      "epoch": 14,
+      "worker": 8,
+      "op": "competing_or_rule_out",
+      "kind": "rule_out",
+      "target": "fix:111",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 4514,
+      "epoch": 14,
+      "worker": 2,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:001",
+      "language": "go",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 4847,
+      "epoch": 15,
+      "worker": 15,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:069",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 5069,
+      "epoch": 16,
+      "worker": 13,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:127",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 5254,
+      "epoch": 16,
+      "worker": 6,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:028",
+      "language": "go",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 1
+      }
+    },
+    {
+      "seq": 5587,
+      "epoch": 17,
+      "worker": 3,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:056",
+      "language": "go",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 5
+      }
+    },
+    {
+      "seq": 5698,
+      "epoch": 18,
+      "worker": 2,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:142",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 5957,
+      "epoch": 19,
+      "worker": 5,
+      "op": "probe_update",
+      "kind": "observe",
+      "target": "fact:051",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 6327,
+      "epoch": 20,
+      "worker": 7,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:162",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 6364,
+      "epoch": 20,
+      "worker": 12,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:039",
+      "language": "python",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 3
+      }
+    },
+    {
+      "seq": 6623,
+      "epoch": 21,
+      "worker": 15,
+      "op": "competing_or_rule_out",
+      "kind": "rule_out",
+      "target": "fix:164",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 6734,
+      "epoch": 21,
+      "worker": 14,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:043",
+      "language": "python",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": true,
+        "blocked": true,
+        "ruled_out": false,
+        "recomputed": 3
+      }
+    },
+    {
+      "seq": 7067,
+      "epoch": 22,
+      "worker": 11,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:008",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 1
+      }
+    },
+    {
+      "seq": 7252,
+      "epoch": 23,
+      "worker": 4,
+      "op": "competing_or_rule_out",
+      "kind": "rule_out",
+      "target": "fix:181",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 7474,
+      "epoch": 23,
+      "worker": 2,
+      "op": "execute_action",
+      "kind": "execute",
+      "target": "action:018",
+      "language": "go",
+      "naive": {
+        "stale": true,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 7807,
+      "epoch": 24,
+      "worker": 15,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:046",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 1
+      }
+    },
+    {
+      "seq": 7880,
+      "epoch": 25,
+      "worker": 8,
+      "op": "competing_or_rule_out",
+      "kind": "rule_out",
+      "target": "fix:200",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 7881,
+      "epoch": 25,
+      "worker": 9,
+      "op": "competing_or_rule_out",
+      "kind": "rule_out",
+      "target": "fix:201",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 7888,
+      "epoch": 25,
+      "worker": 0,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:200",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 8214,
+      "epoch": 26,
+      "worker": 6,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:058",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 1
+      }
+    },
+    {
+      "seq": 8510,
+      "epoch": 27,
+      "worker": 14,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:212",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 8584,
+      "epoch": 27,
+      "worker": 8,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:082",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 8917,
+      "epoch": 28,
+      "worker": 5,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:040",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 9139,
+      "epoch": 29,
+      "worker": 3,
+      "op": "competing_or_rule_out",
+      "kind": "retry",
+      "target": "fix:232",
+      "language": "go",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 192
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": true,
+        "recomputed": 0
+      }
+    },
+    {
+      "seq": 9324,
+      "epoch": 29,
+      "worker": 12,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:003",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 1
+      }
+    },
+    {
+      "seq": 9657,
+      "epoch": 30,
+      "worker": 9,
+      "op": "derive_claim",
+      "kind": "derive",
+      "target": "claim:126",
+      "language": "python",
+      "naive": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "full_reverify": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 0
+      },
+      "causal_slab": {
+        "stale": false,
+        "blocked": false,
+        "ruled_out": false,
+        "recomputed": 2
+      }
+    }
+  ],
+  "baselines": {
+    "naive": {
+      "ops_completed": 10000,
+      "actions_executed": 4000,
+      "stale_actions_executed": 3624,
+      "stale_actions_blocked": 0,
+      "nodes_recomputed": 0,
+      "nodes_skipped_clean": 0,
+      "ruled_out_retries": 250,
+      "ruled_out_prevented": 0,
+      "total_ops": 10000,
+      "go_workers": 8,
+      "python_workers": 8,
+      "wall_time_ms": 1171.0848750080913,
+      "throughput_ops_sec": 8539.09072980804,
+      "stale_action_rate_pct": 90.6,
+      "latency_p50_us": 703.584,
+      "latency_p50_ms": 0.703584,
+      "latency_p95_us": 6128.959,
+      "latency_p95_ms": 6.128959,
+      "latency_p99_us": 7292.25,
+      "latency_p99_ms": 7.29225,
+      "peak_total_rss_mb": 274.515625,
+      "peak_slabd_rss_mb": 19.40625,
+      "peak_go_worker_rss_mb": 14.25,
+      "peak_python_worker_rss_mb": 17.96875,
+      "rss_samples": 15,
+      "recompute_saved_vs_full_pct": 100.0
+    },
+    "full_reverify": {
+      "ops_completed": 10000,
+      "actions_executed": 4000,
+      "stale_actions_executed": 0,
+      "stale_actions_blocked": 52,
+      "nodes_recomputed": 98304,
+      "nodes_skipped_clean": 7238,
+      "ruled_out_retries": 0,
+      "ruled_out_prevented": 250,
+      "total_ops": 10000,
+      "go_workers": 8,
+      "python_workers": 8,
+      "wall_time_ms": 1092.742291977629,
+      "throughput_ops_sec": 9151.288527418616,
+      "stale_action_rate_pct": 0.0,
+      "latency_p50_us": 650.75,
+      "latency_p50_ms": 0.65075,
+      "latency_p95_us": 5610.459,
+      "latency_p95_ms": 5.610459,
+      "latency_p99_us": 6606.333,
+      "latency_p99_ms": 6.606332999999999,
+      "peak_total_rss_mb": 276.53125,
+      "peak_slabd_rss_mb": 20.40625,
+      "peak_go_worker_rss_mb": 14.453125,
+      "peak_python_worker_rss_mb": 17.984375,
+      "rss_samples": 15,
+      "recompute_saved_vs_full_pct": 0.0
+    },
+    "causal_slab": {
+      "ops_completed": 10000,
+      "actions_executed": 4000,
+      "stale_actions_executed": 0,
+      "stale_actions_blocked": 2711,
+      "nodes_recomputed": 13293,
+      "nodes_skipped_clean": 3334,
+      "ruled_out_retries": 0,
+      "ruled_out_prevented": 250,
+      "total_ops": 10000,
+      "go_workers": 8,
+      "python_workers": 8,
+      "wall_time_ms": 1088.2945419871248,
+      "throughput_ops_sec": 9188.688920318325,
+      "stale_action_rate_pct": 0.0,
+      "latency_p50_us": 683.042,
+      "latency_p50_ms": 0.683042,
+      "latency_p95_us": 5592.166,
+      "latency_p95_ms": 5.592166,
+      "latency_p99_us": 6576.375,
+      "latency_p99_ms": 6.576375,
+      "peak_total_rss_mb": 275.203125,
+      "peak_slabd_rss_mb": 19.9375,
+      "peak_go_worker_rss_mb": 14.4375,
+      "peak_python_worker_rss_mb": 17.984375,
+      "rss_samples": 15,
+      "recompute_saved_vs_full_pct": 86.4776611328125
+    }
+  },
+  "transport": "http"
+}

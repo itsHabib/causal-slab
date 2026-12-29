@@ -27,12 +27,13 @@ type Config struct {
 // Share a node across goroutines. A router owns its reservations and cache
 // estimates locally; only revisioned facts and falsifications replicate.
 type Node struct {
-	id      string
-	mu      sync.RWMutex
-	state   State
-	journal *ecs.Slab
-	pool    *workerPool
-	closed  bool
+	id        string
+	mu        sync.RWMutex
+	state     State
+	stateJSON json.RawMessage
+	journal   *ecs.Slab
+	pool      *workerPool
+	closed    bool
 }
 
 // Envelope binds an exchange or checkpoint to the node that made it.
@@ -72,8 +73,49 @@ func NewNode(c Config) (*Node, error) {
 			return nil, errors.Join(err, n.journal.Close())
 		}
 	}
+	if err := n.cacheStateJSON(n.state); err != nil {
+		if n.journal != nil {
+			return nil, errors.Join(err, n.journal.Close())
+		}
+		return nil, err
+	}
 	n.pool.advance(n.state.Clock)
 	return n, nil
+}
+
+func (n *Node) cacheStateJSON(s State) error {
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	n.stateJSON = raw
+	return nil
+}
+
+// snapshotRaw returns the pre-marshaled JSON of the committed state under RLock.
+func (n *Node) snapshotRaw(floor Vector) (json.RawMessage, error) {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	if n.closed {
+		return nil, ErrClosed
+	}
+	if !floor.valid() || !n.state.Clock.Covers(floor) {
+		return nil, ErrBehind
+	}
+	return n.stateJSON, nil
+}
+
+// Clock returns the node's committed revision vector after verifying floor.
+func (n *Node) Clock(floor Vector) (Vector, error) {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	if n.closed {
+		return nil, ErrClosed
+	}
+	if !floor.valid() || !n.state.Clock.Covers(floor) {
+		return nil, ErrBehind
+	}
+	return maps.Clone(n.state.Clock), nil
 }
 
 func (n *Node) restore() error {
@@ -198,10 +240,15 @@ func (n *Node) Merge(peer State) (State, error) {
 }
 
 func (n *Node) commit(next State) error {
+	rawState, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
 	if err := n.persist(next); err != nil {
 		return err
 	}
 	n.state = next
+	n.stateJSON = rawState
 	n.pool.advance(next.Clock)
 	return nil
 }
